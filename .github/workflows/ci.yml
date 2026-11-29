@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main, oss]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run gitleaks on the tree
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks" && tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/gitleaks" && rm gitleaks.tar.gz
+          "$RUNNER_TEMP/gitleaks/gitleaks" dir . --redact --no-banner
+
+  windows-build:
+    name: Build installer (Windows)
+    needs: checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Fetch driver installers (hash-pinned)
+        run: npm run fetch-drivers
+      - name: Build ViGEmClient
+        run: npm run build:vigem
+      - name: Build native addon
+        shell: bash
+        run: |
+          # On failure, surface the compiler errors as annotations.
+          if ! npm run build:native > native-build.log 2>&1; then
+            cat native-build.log
+            grep -E 'error|Error|ERR!' native-build.log | head -9 | while IFS= read -r line; do
+              echo "::error title=Native build::${line}"
+            done
+            exit 1
+          fi
+          tail -n 20 native-build.log
+      - name: Compile app
+        run: npm run build
+      - name: Launch test
+        run: npm run test:e2e
+      - name: Package installer
+        run: npx electron-builder --publish never
+      - name: Verify package contents
+        shell: bash
+        run: |
+          # Each check reports through an annotation so a failure names what is missing.
+          fail=0
+          check() { if [ -n "$2" ]; then echo "ok: $1 -> $2"; else echo "::error title=Package check::missing: $1"; fail=1; fi; }
+          res="release/win-unpacked/resources"
+          echo "::notice title=release dir::$(ls release | tr '\n' ' ')"
+          echo "::notice title=native modules in package::$(find "$res" -name '*.node' | tr '\n' ' ')"
+          check "update manifest (latest.yml)" "$(ls release/latest.yml 2>/dev/null)"
+          check "installer (.exe)" "$(ls release/*.exe 2>/dev/null | head -1)"
+          check "native addon unpacked from asar" "$(find "$res/app.asar.unpacked" -name 'key2pad_native*.node' 2>/dev/null | head -1)"
+          check "ViGEmBus installer" "$(ls "$res/drivers/ViGEmBus_Setup.exe" 2>/dev/null)"
+          check "HidHide installer" "$(ls "$res/drivers/HidHide_Setup.exe" 2>/dev/null)"
+          [ -f release/latest.yml ] && cat release/latest.yml
+          exit $fail
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: key2pad-windows
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.msi
+            release/*.blockmap
+            release/latest.yml
+
+  release:
+    name: Publish release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows-build, secret-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: key2pad-windows
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          flags=(--verify-tag --title "Key2Pad ${TAG#v}" --generate-notes)
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" "${flags[@]}" dist/*

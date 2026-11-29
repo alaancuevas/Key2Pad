@@ -1,0 +1,120 @@
+{
+  "name": "key2pad",
+  "version": "2.0.0",
+  "description": "Key2Pad: Keyboard to Gamepad",
+  "main": "./out/main/index.js",
+  "author": "alaancuevas",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=4096\" electron-vite build",
+    "preview": "electron-vite preview",
+    "install": "echo \"Native addon: run npm run build:vigem and npm run build:native (Windows only)\"",
+    "postinstall": "electron-builder install-app-deps || echo \"Native build skipped: install Visual Studio Build Tools for the C++ addon\"",
+    "fetch-drivers": "node scripts/fetch-drivers.mjs",
+    "build:vigem": "cmake -S vendor/ViGEmClient -B vendor/ViGEmClient/build -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded && cmake --build vendor/ViGEmClient/build --config Release",
+    "build:native": "node scripts/build-native.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "jest",
+    "test:e2e": "playwright test",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.3",
+    "node-addon-api": "^8.7.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@electron-toolkit/preload": "^3.0.1",
+    "@electron-toolkit/utils": "^4.0.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@playwright/test": "^1.60.0",
+    "@types/jest": "^30.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.0.0",
+    "@typescript-eslint/parser": "^8.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "jest": "^29.7.0",
+    "node-gyp": "^12.2.0",
+    "prettier": "^3.4.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "ts-jest": "^29.4.11",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.60.1",
+    "vite": "^6.0.0"
+  },
+  "build": {
+    "appId": "com.key2pad.app",
+    "productName": "Key2Pad",
+    "artifactName": "${productName}-Setup-${version}.${ext}",
+    "icon": "icon.ico",
+    "npmRebuild": false,
+    "asar": true,
+    "asarUnpack": [
+      "build/Release/key2pad_native.node"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "msi",
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": true,
+      "installerLanguages": [
+        "en_US",
+        "es_ES"
+      ],
+      "shortcutName": "Key2Pad"
+    },
+    "files": [
+      "out/**/*",
+      "build/Release/key2pad_native.node"
+    ],
+    "extraResources": [
+      {
+        "from": "profiles",
+        "to": "profiles"
+      },
+      {
+        "from": "resources/drivers",
+        "to": "drivers"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "alaancuevas",
+        "repo": "Key2Pad"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alaancuevas/Key2Pad.git"
+  },
+  "homepage": "https://github.com/alaancuevas/Key2Pad",
+  "engines": {
+    "node": ">=22.12"
+  }
+}

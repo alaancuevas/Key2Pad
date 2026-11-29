@@ -1,0 +1,240 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #overlay-root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.overlay-hidden {
+  display: none;
+}
+
+
+.keys-pill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  background: rgba(13, 13, 13, 0.78);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(229, 226, 225, 0.08);
+  border-radius: 999px;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: opacity 0.2s ease;
+}
+
+.keys-pill.is-paused {
+  opacity: 0.55;
+}
+
+/* Track with a fade on both edges */
+
+.keys-pill-track {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  overflow: hidden;
+  /* Horizontal fade: transparent left, opaque center, transparent right */
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%);
+  /* Anchor content to the end: chips enter on the right and scroll out to the left */
+  justify-content: flex-end;
+  padding: 0 12px;
+}
+
+
+.keys-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  border: 1px solid rgba(229, 226, 225, 0.18);
+  background: rgba(34, 34, 45, 0.85);
+  color: #e5e2e1;
+  animation: keys-chip-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  white-space: nowrap;
+}
+
+@keyframes keys-chip-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* Color variants follow the Xbox convention */
+.keys-chip-success {
+  border-color: rgba(0, 230, 118, 0.5);
+  color: #00E676;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.25);
+}
+.keys-chip-error {
+  border-color: rgba(255, 23, 68, 0.5);
+  color: #FF5577;
+  box-shadow: 0 0 10px rgba(255, 23, 68, 0.25);
+}
+.keys-chip-cyan {
+  border-color: rgba(0, 229, 255, 0.5);
+  color: #00E5FF;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+}
+.keys-chip-warning {
+  border-color: rgba(255, 214, 0, 0.5);
+  color: #FFD600;
+  box-shadow: 0 0 10px rgba(255, 214, 0, 0.25);
+}
+.keys-chip-purple {
+  border-color: rgba(157, 79, 214, 0.55);
+  color: #b06de6;
+  box-shadow: 0 0 10px rgba(123, 47, 190, 0.3);
+}
+.keys-chip-muted {
+  border-color: rgba(229, 226, 225, 0.18);
+  color: #a8a4a2;
+}
+
+
+.keys-status {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  background: rgba(34, 34, 45, 0.7);
+  border: 1px solid rgba(229, 226, 225, 0.1);
+  border-radius: 999px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #a8a4a2;
+}
+
+.keys-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.keys-status-dot.is-live {
+  background: #00E676;
+  box-shadow: 0 0 8px rgba(0, 230, 118, 0.55);
+  animation: keys-status-pulse 1.6s ease-in-out infinite;
+}
+
+.keys-status-dot.is-paused {
+  background: #FFD600;
+  box-shadow: 0 0 6px rgba(255, 214, 0, 0.45);
+}
+
+@keyframes keys-status-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.55; transform: scale(1.25); }
+}
+
+.keys-status-label {
+  color: #e5e2e1;
+}
+
+
+.overlay-gamepad {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(123, 47, 190, 0.12) 0%, transparent 60%),
+    radial-gradient(50% 60% at 100% 100%, rgba(0, 229, 255, 0.08) 0%, transparent 60%),
+    rgba(13, 13, 13, 0.82);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(229, 226, 225, 0.08);
+  border-radius: 18px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(123, 47, 190, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: opacity 0.2s ease;
+}
+
+.overlay-gamepad.is-paused {
+  opacity: 0.55;
+}
+
+.overlay-gamepad svg {
+  width: 100%;
+  height: 100%;
+  filter:
+    drop-shadow(0 0 10px rgba(123, 47, 190, 0.25))
+    drop-shadow(0 0 14px rgba(0, 229, 255, 0.12));
+}
+
+/* SVG labels use the overlay font stack */
+.overlay-gamepad .btn-label,
+.overlay-gamepad .btn-label-abxy,
+.overlay-gamepad .btn-label-sm {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 700;
+  pointer-events: none;
+}
+.overlay-gamepad .btn-label {
+  font-size: 5.5px;
+  fill: rgba(229, 226, 225, 0.7);
+}
+.overlay-gamepad .btn-label-abxy {
+  font-size: 8px;
+}
+.overlay-gamepad .btn-label-sm {
+  font-size: 5px;
+  fill: rgba(229, 226, 225, 0.5);
+}
+
+.overlay-paused-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 214, 0, 0.18);
+  color: #FFD600;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 0, 0.4);
+}

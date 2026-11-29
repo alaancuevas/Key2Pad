@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Build output
+out/
+release/
+dist/
+
+# Native addon build
+build/
+src/native/build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing
+coverage/
+playwright-report/
+test-results/
+e2e/screenshots/
+
+# Misc
+*.tsbuildinfo
+
+# Third-party driver installers (fetched by scripts/fetch-drivers.mjs)
+resources/drivers/*.exe
+
+# Stale compiled artifacts & temp files
+src/main/services/*.js
+electron.vite.config.*.mjs
+test_validate.*

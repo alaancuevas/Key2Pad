@@ -1,0 +1,2 @@
+# Third-party code: keep it out of the language statistics
+vendor/** linguist-vendored
