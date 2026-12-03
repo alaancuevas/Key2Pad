@@ -4,6 +4,7 @@
 #include "latency_tracker.h"
 #include "translator_engine.h"
 #include "virtual_controller.h"
+#include <mutex>
 
 namespace key2pad {
 
@@ -15,7 +16,10 @@ static LatencyTracker g_latencyTracker;
 static Napi::ThreadSafeFunction g_tsfn;
 static std::atomic<bool> g_tsfnReady{false};
 static std::atomic<bool> g_paused{false};
-static uint16_t g_hotkeyVk = VK_F12;
+// Whether the pause key is down. Only the hook thread touches it, except StartPipeline before the hook exists.
+static bool g_pauseKeyHeld = false;
+// The hook thread and the JS thread (loadMapping) both send reports to the virtual controller.
+static std::mutex g_controllerMutex;
 
 // Heap payload passed from the keyboard hook thread to the V8 thread through the ThreadSafeFunction.
 struct JsKeyEventPayload {
@@ -70,6 +74,15 @@ Napi::Value LoadMapping(const Napi::CallbackInfo& info) {
     }
 
     Napi::Object mapping = info[0].As<Napi::Object>();
+
+    // A key held while the mapping changes would never release its old button: start from a
+    // neutral gamepad, as entering pause does.
+    g_translator.Reset();
+    {
+        GamepadState zeroed{};
+        std::lock_guard lock(g_controllerMutex);
+        g_controller.UpdateState(zeroed);
+    }
 
     if (mapping.Has("buttons") && mapping.Get("buttons").IsArray()) {
         Napi::Array buttons = mapping.Get("buttons").As<Napi::Array>();
@@ -131,10 +144,19 @@ Napi::Value StartPipeline(const Napi::CallbackInfo& info) {
     }
 
     g_paused = false;
+    g_pauseKeyHeld = false;
 
     bool started = g_interceptor.Start([](const KeyEvent& event) {
-        // Hotkey toggle (only on key-down to avoid double-toggle)
-        if (event.vkCode == g_hotkeyVk && event.isDown) {
+        // The pause key never reaches the translator. A held key repeats key-downs, so only the
+        // first one toggles; the key-up just releases it.
+        if (event.vkCode == g_interceptor.GetHotkey()) {
+            if (!event.isDown) {
+                g_pauseKeyHeld = false;
+                return;
+            }
+            if (g_pauseKeyHeld) return;
+            g_pauseKeyHeld = true;
+
             bool wasPaused = g_paused.load();
             g_paused = !wasPaused;
             g_interceptor.SetPaused(!wasPaused);
@@ -143,6 +165,7 @@ Napi::Value StartPipeline(const Napi::CallbackInfo& info) {
                 // Entering pause: zero out the gamepad state
                 g_translator.Reset();
                 GamepadState zeroed{};
+                std::lock_guard lock(g_controllerMutex);
                 g_controller.UpdateState(zeroed);
             }
 
@@ -159,7 +182,10 @@ Napi::Value StartPipeline(const Napi::CallbackInfo& info) {
         g_latencyTracker.RecordStart();
         g_translator.ProcessKey(event);
         GamepadState state = g_translator.GetState();
-        g_controller.UpdateState(state);
+        {
+            std::lock_guard lock(g_controllerMutex);
+            g_controller.UpdateState(state);
+        }
         g_latencyTracker.RecordEnd();
 
         // Async dispatch to V8: never blocks the hook thread.
@@ -218,10 +244,16 @@ Napi::Value GetPipelineStatus(const Napi::CallbackInfo& info) {
 Napi::Value SetHotkey(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
     if (info.Length() >= 1 && info[0].IsNumber()) {
-        g_hotkeyVk = static_cast<uint16_t>(info[0].As<Napi::Number>().Uint32Value());
-        g_interceptor.SetHotkeyPassthrough(g_hotkeyVk);
+        const double vk = info[0].As<Napi::Number>().DoubleValue();
+        // The main process validates the key; this only refuses values that are not a VK code.
+        if (vk >= 1 && vk <= 0xFE && vk == static_cast<double>(static_cast<uint16_t>(vk))) {
+            g_interceptor.SetHotkeyPassthrough(static_cast<uint16_t>(vk));
+        } else {
+            Napi::RangeError::New(env, "Invalid pause key").ThrowAsJavaScriptException();
+            return env.Null();
+        }
     }
-    return Napi::Number::New(env, g_hotkeyVk);
+    return Napi::Number::New(env, g_interceptor.GetHotkey());
 }
 
 // Stores the selected keyboard's group id. The hook does not read it: a low-level hook does not report the source device.

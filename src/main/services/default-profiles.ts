@@ -17,15 +17,15 @@ const VK = {
   UP: 0x26, DOWN: 0x28, LEFT: 0x25, RIGHT: 0x27
 } as const
 
-function makeHeader() {
+export function makeHeader() {
   return { magic: 'K2PF' as const, schemaVersion: 1, checksum: 0, flags: 0x01 }
 }
 
-function defaultOverlay() {
+export function defaultOverlay() {
   return { theme: 'default', opacity: 0.8, scale: 1.0, position: { x: 0.9, y: 0.9 }, showLabels: true }
 }
 
-function defaultInput() {
+export function defaultInput() {
   return { suppressMappedKeys: true, globalDeadzone: 0.1 }
 }
 
@@ -975,7 +975,7 @@ const aWayOut: K2PProfile = {
   metadata: {
     id: 'game-a-way-out',
     name: 'A Way Out',
-    description: 'TPS setup. Mouse emulation recommended.',
+    description: 'Third-person setup. WASD movement, camera on IJKL.',
     author: 'Key2Pad',
     game: 'A Way Out',
     genre: 'general',
@@ -1166,7 +1166,7 @@ const escapeSim: K2PProfile = {
   metadata: {
     id: 'game-escape-sim',
     name: 'Escape Simulator',
-    description: 'RPT optimal. Cursor mapping requires native mouse aim.',
+    description: 'Co-op setup. WASD movement, camera on IJKL.',
     author: 'Key2Pad',
     game: 'Escape Simulator',
     genre: 'general',

@@ -2,9 +2,9 @@ import type { PipelineStatus } from '@shared/types'
 import type { ComponentType } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import type { TranslationKey } from '../i18n/translations'
-import { IconHome, IconGrid, IconSettings, IconHelpCircle } from './icons'
+import { IconHome, IconGrid, IconSettings, IconHeart } from './icons'
 
-export type Page = 'home' | 'profiles' | 'settings' | 'help'
+export type Page = 'home' | 'profiles' | 'settings' | 'support'
 
 interface SidebarProps {
   currentPage: Page
@@ -16,7 +16,7 @@ const NAV_ITEMS: { id: Page; Icon: ComponentType<{ size?: number }>; labelKey: T
   { id: 'home', Icon: IconHome, labelKey: 'sidebar.home' },
   { id: 'profiles', Icon: IconGrid, labelKey: 'sidebar.profiles' },
   { id: 'settings', Icon: IconSettings, labelKey: 'sidebar.settings' },
-  { id: 'help', Icon: IconHelpCircle, labelKey: 'sidebar.help' }
+  { id: 'support', Icon: IconHeart, labelKey: 'sidebar.support' }
 ]
 
 const STATUS_COLORS: Record<PipelineStatus, string> = {

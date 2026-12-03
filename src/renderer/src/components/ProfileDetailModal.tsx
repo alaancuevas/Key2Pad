@@ -1,46 +1,18 @@
 import React, { useEffect, useState } from 'react'
 import type { K2PProfile } from '@shared/types'
 import { useI18n } from '../i18n/I18nProvider'
+import { vkToLabel } from '@shared/keys'
+import { ProfileDates } from './ProfileDates'
 
 interface ProfileDetailModalProps {
   profileId: string
   onClose: () => void
   onActivate: () => void
   isActive: boolean
+  isFactory: boolean
 }
 
-function vkToLabel(vk: number): string {
-  if (!vk) return '-'
-  // VK codes for letters and digits equal their ASCII codes
-  if ((vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A)) {
-    return String.fromCharCode(vk)
-  }
-  
-  const map: Record<number, string> = {
-    0x08: 'Backspace',
-    0x09: 'Tab',
-    0x0D: 'Enter',
-    0x10: 'Shift',
-    0x11: 'Ctrl',
-    0x12: 'Alt',
-    0x1B: 'Escape',
-    0x20: 'Space',
-    0x25: 'Left',
-    0x26: 'Up',
-    0x27: 'Right',
-    0x28: 'Down',
-    0xA0: 'LShift',
-    0xA1: 'RShift',
-    0xA2: 'LCtrl',
-    0xA3: 'RCtrl',
-    0xA4: 'LAlt',
-    0xA5: 'RAlt'
-  }
-  
-  return map[vk] || `VK(0x${vk.toString(16).toUpperCase()})`
-}
-
-export function ProfileDetailModal({ profileId, onClose, onActivate, isActive }: ProfileDetailModalProps): JSX.Element {
+export function ProfileDetailModal({ profileId, onClose, onActivate, isActive, isFactory }: ProfileDetailModalProps): JSX.Element {
   const { t } = useI18n()
   const [profile, setProfile] = useState<K2PProfile | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -97,6 +69,7 @@ export function ProfileDetailModal({ profileId, onClose, onActivate, isActive }:
           <div className="profile-modal-meta caption">
             {metadata.genre} · {t('profileModal.author')}: {metadata.author}
           </div>
+          <ProfileDates metadata={metadata} isFactory={isFactory} withTime className="profile-dates" />
         </header>
 
         {metadata.description && (

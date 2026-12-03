@@ -3,6 +3,8 @@ import type { PipelineStatus, DriverStatus, LatencyStats, ProfileMetadata } from
 import { ProfileCombobox } from '../components/ProfileCombobox'
 import { useI18n } from '../i18n/I18nProvider'
 import { Logo } from '../components/Logo'
+import { vkToLabel } from '@shared/keys'
+import { usePauseKey } from '../app/usePauseKey'
 
 function IconPlay({ size = 28 }: { size?: number }): JSX.Element {
   return (
@@ -51,6 +53,7 @@ export function HomePage({
   favorites = []
 }: HomePageProps): JSX.Element {
   const { t } = useI18n()
+  const pauseVk = usePauseKey()
   const [driverStatus, setDriverStatus] = useState<DriverStatus | null>(null)
   const [latency, setLatency] = useState<LatencyStats | null>(null)
   const latencyPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -162,7 +165,7 @@ export function HomePage({
           </div>
           <div className="home-meta-pill">
             <span className="caption">{t('home.status.hotkey')}</span>
-            <span className="home-meta-pill-value mono">F12</span>
+            <span className="home-meta-pill-value mono">{vkToLabel(pauseVk)}</span>
           </div>
         </div>
       </div>

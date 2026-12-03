@@ -20,6 +20,8 @@ const BTN = {
 
 interface Props {
   state: GamepadState
+  /** How far the stick knob travels, in drawing units. The overlay keeps the default. */
+  stickRange?: number
 }
 
 const isPressed = (buttons: number, flag: number): boolean => (buttons & flag) !== 0
@@ -38,7 +40,7 @@ const STICK_RANGE = 7
  * Angular gamepad drawing. The sticks, the D-Pad and the ABXY cluster
  * each sit in a hexagonal housing.
  */
-export function GamepadVisual({ state }: Props): JSX.Element {
+export function GamepadVisual({ state, stickRange = STICK_RANGE }: Props): JSX.Element {
   const b = state.buttons
   const lx =  normStick(state.leftStickX)
   const ly = -normStick(state.leftStickY)
@@ -213,8 +215,8 @@ export function GamepadVisual({ state }: Props): JSX.Element {
           strokeWidth="0.6"
         />
         <circle
-          cx={78 + lx * STICK_RANGE}
-          cy={86 + ly * STICK_RANGE}
+          cx={78 + lx * stickRange}
+          cy={86 + ly * stickRange}
           r="9"
           fill={isPressed(b, BTN.LEFT_THUMB) ? 'url(#gp-brand)' : '#2c2c38'}
           stroke="rgba(255,255,255,0.2)"
@@ -222,8 +224,8 @@ export function GamepadVisual({ state }: Props): JSX.Element {
           filter={isPressed(b, BTN.LEFT_THUMB) ? 'url(#gp-glow-strong)' : undefined}
         />
         <circle
-          cx={78 + lx * STICK_RANGE - 1.5}
-          cy={86 + ly * STICK_RANGE - 1.5}
+          cx={78 + lx * stickRange - 1.5}
+          cy={86 + ly * stickRange - 1.5}
           r="2.8"
           fill="rgba(255,255,255,0.18)"
         />
@@ -296,8 +298,8 @@ export function GamepadVisual({ state }: Props): JSX.Element {
           strokeWidth="0.6"
         />
         <circle
-          cx={262 + rx * STICK_RANGE}
-          cy={160 + ry * STICK_RANGE}
+          cx={262 + rx * stickRange}
+          cy={160 + ry * stickRange}
           r="9"
           fill={isPressed(b, BTN.RIGHT_THUMB) ? 'url(#gp-brand)' : '#2c2c38'}
           stroke="rgba(255,255,255,0.2)"
@@ -305,8 +307,8 @@ export function GamepadVisual({ state }: Props): JSX.Element {
           filter={isPressed(b, BTN.RIGHT_THUMB) ? 'url(#gp-glow-strong)' : undefined}
         />
         <circle
-          cx={262 + rx * STICK_RANGE - 1.5}
-          cy={160 + ry * STICK_RANGE - 1.5}
+          cx={262 + rx * stickRange - 1.5}
+          cy={160 + ry * stickRange - 1.5}
           r="2.8"
           fill="rgba(255,255,255,0.18)"
         />

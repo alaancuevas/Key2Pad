@@ -6,6 +6,20 @@ It is free and open source (MIT). No account, no activation, no telemetry.
 
 [Español](README.es.md)
 
+<p>
+  <img src="docs/screenshots/profiles.png" width="49%" alt="Profiles screen with Import, New profile and the edit, duplicate, export and delete actions on a profile card">
+  <img src="docs/screenshots/editor.png" width="49%" alt="Profile editor waiting for a key on the B button, with the controller test on the right">
+</p>
+
+## Your own profiles
+
+- **Create** a profile from scratch, or change a built-in one in place.
+- **Map any key**: pick a button, a D-pad or stick direction, or a trigger, and press the key you want. Keys already in use, the pause key and system keys are flagged before you save.
+- **Test before you play**: the controller drawing follows the keys you press, without sending anything to the game.
+- **Share profiles** as `.k2p` files with your author name. Whoever imports one can change its keys, but not its name, and cannot export it again.
+- **Change the built-in profiles too**: they show "Modified" and can go back to the original. Deleted profiles wait in Settings until you restore them or delete them for good.
+- **Choose your pause key** in Settings. F12 is the default.
+
 ## Download
 
 Get the installer from the [latest release](https://github.com/alaancuevas/Key2Pad/releases/latest) and run it. Windows 10 or 11, 64-bit.
@@ -20,7 +34,7 @@ On first launch a short wizard installs the ViGEmBus driver if it is missing and
 2. The key is translated to buttons, triggers or stick directions according to the active profile.
 3. The result is sent to a virtual Xbox 360 controller created through [ViGEmBus](https://github.com/nefarius/ViGEmBus).
 
-While the engine is running, key presses go to the controller instead of to Windows. Press **F12** to pause and get your keyboard back; press it again to resume.
+While the engine is running, key presses go to the controller instead of to Windows. Press the pause key (**F12** unless you changed it) to get your keyboard back; press it again to resume.
 
 Key2Pad ships with 31 profiles: five generic layouts and 26 tuned for specific games. An on-screen overlay shows the controller state while you play.
 
@@ -41,11 +55,9 @@ Profiles and settings stay on your computer, under `%APPDATA%\Key2Pad`.
 
 - **Windows only.** The keyboard hook and the virtual controller driver are Windows components.
 - **The driver is no longer maintained.** ViGEmBus was retired by its author in 2023. A future Windows update could break it and there would be no upstream fix.
-- **The whole keyboard is captured while the engine runs.** Keys that are not part of the profile are not passed through. Pause with F12 to type.
-- **The pause key is fixed to F12.**
+- **The whole keyboard is captured while the engine runs.** Keys that are not part of the profile are not passed through. Pause to type.
 - **Sticks are digital.** A key moves the stick fully in one direction. Dead zone, curve and trigger ramp fields exist in the profile format but the engine does not use them yet.
 - **Xbox 360 only.** Other controller types in the profile format are not implemented.
-- **Profiles cannot be edited in the app yet.** A profile editor is planned for the next version.
 
 ## Build from source
 
@@ -84,6 +96,7 @@ npm test
 | `vendor/ViGEmClient/` | ViGEm client SDK (MIT) |
 | `tests/` | Unit tests |
 | `e2e/` | Launch test |
+| `docs/screenshots/` | Images used in this README |
 
 ## Contributing and security
 

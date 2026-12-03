@@ -1,12 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
-import type { PipelineStatus, ProfileMetadata, IPCChannel } from '@shared/types'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import type { PipelineStatus, ProfileMetadata, IPCChannel, K2PProfile, ProfileTransferResult, ImportPreview } from '@shared/types'
 import { IPC_CHANNELS } from '@shared/types'
 import { TitleBar } from '../components/TitleBar'
 import { Sidebar, type Page } from '../components/Sidebar'
 import { HomePage } from '../pages/HomePage'
 import { ProfilesPage } from '../pages/ProfilesPage'
 import { SettingsPage } from '../pages/SettingsPage'
-import { HelpPage } from '../pages/HelpPage'
+import { SupportPage } from '../pages/SupportPage'
+import { ProfileEditorPage } from '../pages/ProfileEditorPage'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ImportConfirm, ExportConfirm } from '../components/TransferDialogs'
 import { WizardPage } from '../pages/WizardPage'
 import { EulaScreen } from '../components/EulaScreen'
 import { EULA_VERSION } from '../legal/eula'
@@ -14,7 +17,17 @@ import { UpdateToast } from '../components/UpdateToast'
 import { UpdateIndicator } from '../components/UpdateIndicator'
 import { useI18n } from '../i18n/I18nProvider'
 import { Logo } from '../components/Logo'
-import { IconLoader } from '../components/icons'
+import { IconArrowRight, IconLoader } from '../components/icons'
+import { vkFromBrowserKey } from '@shared/keys'
+import { usePauseKey } from './usePauseKey'
+
+// Exit animations in global.css; with reduced motion the wait is skipped, as the animations are.
+const CARD_EXIT_MS = 220
+const TOAST_EXIT_MS = 160
+function afterMotion(ms: number): Promise<void> {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return new Promise((resolve) => setTimeout(resolve, reduced ? 0 : ms))
+}
 
 // Guard wrapper: detect if running outside Electron (e.g. browser preview)
 export function App(): JSX.Element {
@@ -50,6 +63,28 @@ function AppInner(): JSX.Element {
   const [overlayVisible, setOverlayVisible] = useState<boolean>(true)
   const [favorites, setFavorites] = useState<string[]>([])
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
+  const [factoryIds, setFactoryIds] = useState<string[]>([])
+  const [modifiedIds, setModifiedIds] = useState<string[]>([])
+  const [foreignIds, setForeignIds] = useState<string[]>([])
+  // Until the flags arrive nothing is known to be foreign, so New and Duplicate stay disabled.
+  const [flagsReady, setFlagsReady] = useState(false)
+  const [flagsFailed, setFlagsFailed] = useState(false)
+  const [importing, setImporting] = useState<{ token: string; preview: ImportPreview } | null>(null)
+  const [exporting, setExporting] = useState<{ id: string; profileName: string; authorName: string } | null>(null)
+  const [editing, setEditing] = useState<K2PProfile | null>(null)
+  const [editorKey, setEditorKey] = useState(0)
+  const [editorDirty, setEditorDirty] = useState(false)
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
+  const [deleting, setDeleting] = useState<ProfileMetadata | null>(null)
+  const [toast, setToast] = useState<{ id: string; name: string } | null>(null)
+  // Paused while the pointer or the focus is on the toast, so its buttons never vanish under the cursor.
+  const [toastHeld, setToastHeld] = useState(false)
+  const [toastLeaving, setToastLeaving] = useState(false)
+  const [leavingId, setLeavingId] = useState<string | null>(null)
+  // A new nonce re-runs the focus even when Settings is already open on the same profile.
+  const [focusDeleted, setFocusDeleted] = useState<{ id: string; nonce: number } | null>(null)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const initialLoadingDone = showWizard !== null && needsEulaReAccept !== null
@@ -91,6 +126,64 @@ function AppInner(): JSX.Element {
     }).catch(console.error)
   }, [])
 
+  const refreshProfiles = useCallback(async (): Promise<void> => {
+    try {
+      const [list, flags] = await Promise.all([window.key2pad.listProfiles(), window.key2pad.getProfileFlags()])
+      setProfiles(list)
+      if (flags) {
+        setFactoryIds(flags.factoryIds)
+        setModifiedIds(flags.modifiedIds)
+        setForeignIds(flags.foreignIds)
+        setFlagsReady(true)
+      }
+      setSelectedProfileId((current) =>
+        current && list.some((p: ProfileMetadata) => p.id === current) ? current : list[0]?.id ?? null
+      )
+    } catch (err) {
+      console.error(err)
+    }
+  }, [])
+
+  useEffect(() => {
+    window.key2pad.getProfileFlags().then((flags) => {
+      if (flags) {
+        setFactoryIds(flags.factoryIds)
+        setModifiedIds(flags.modifiedIds)
+        setForeignIds(flags.foreignIds)
+        setFlagsReady(true)
+      } else {
+        setFlagsFailed(true)
+      }
+    }).catch(() => setFlagsFailed(true))
+  }, [])
+
+  // Translated here and not in the request, so it follows the saved language once it loads.
+  useEffect(() => {
+    if (flagsFailed) setProfileError(t('profiles.error.generic'))
+  }, [flagsFailed, t])
+
+  // Removes this toast after its exit animation; a newer toast shown meanwhile stays.
+  const dismissToast = (target: { id: string; name: string }): void => {
+    setToastLeaving(true)
+    void afterMotion(TOAST_EXIT_MS).then(() => {
+      setToast((current) => (current === target ? null : current))
+      setToastLeaving(false)
+      setToastHeld(false)
+    })
+  }
+
+  useEffect(() => {
+    if (!toast || toastHeld) return
+    const timer = setTimeout(() => dismissToast(toast), 10000)
+    return () => clearTimeout(timer)
+  }, [toast, toastHeld])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
   useEffect(() => {
     window.key2pad.listProfiles().then(async (list: ProfileMetadata[]) => {
       setProfiles(list)
@@ -128,6 +221,24 @@ function AppInner(): JSX.Element {
       if (pollRef.current) clearInterval(pollRef.current)
     }
   }, [pipelineStatus])
+
+  // While the hook is installed the pause key also reaches this window: it must not press the
+  // focused button or reach the live test.
+  const pauseVk = usePauseKey()
+  useEffect(() => {
+    if (pipelineStatus !== 'running' && pipelineStatus !== 'paused') return undefined
+    const block = (e: KeyboardEvent): void => {
+      if (vkFromBrowserKey(e.keyCode, e.location) !== pauseVk) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', block, true)
+    window.addEventListener('keyup', block, true)
+    return () => {
+      window.removeEventListener('keydown', block, true)
+      window.removeEventListener('keyup', block, true)
+    }
+  }, [pipelineStatus, pauseVk])
 
   const handleWizardComplete = async (profileId: string): Promise<void> => {
     await window.key2pad.setConfig('wizardCompleted', true)
@@ -175,6 +286,190 @@ function AppInner(): JSX.Element {
       setActiveProfileId(id)
       setActiveProfileName(profiles.find((p) => p.id === id)?.name ?? null)
     }
+  }
+
+  // Leaving the editor with unsaved changes asks first.
+  const leaveEditor = (then: () => void): void => {
+    if (editing && editorDirty) {
+      setPendingLeave(() => then)
+      return
+    }
+    setEditing(null)
+    setEditorDirty(false)
+    then()
+  }
+
+  const openEditor = (profile: K2PProfile): void => {
+    setProfileError(null)
+    setEditing(profile)
+    setEditorDirty(false)
+    setEditorKey((k) => k + 1)
+  }
+
+  const loadForEditing = async (id: string): Promise<K2PProfile | null> => {
+    const profile = (await window.key2pad.getProfile(id)) as K2PProfile | null
+    if (!profile) setProfileError(t('profiles.error.generic'))
+    return profile ? structuredClone(profile) : null
+  }
+
+  const asNewProfile = (source: K2PProfile, name: string): K2PProfile => ({
+    ...source,
+    metadata: { ...source.metadata, id: '', name: name.slice(0, 64), author: '', createdAt: '', updatedAt: '' }
+  })
+
+  const handleNewProfile = async (): Promise<void> => {
+    if (!flagsReady) return
+    // The controls come from Generic; without it, from one of yours, then a factory one. Never a foreign profile.
+    const live = (id: string): boolean => profiles.some((p) => p.id === id)
+    const own = profiles.find((p) => !factoryIds.includes(p.id) && !foreignIds.includes(p.id))
+    const factory = profiles.find((p) => factoryIds.includes(p.id))
+    const templateId = live('default-generic') ? 'default-generic' : own?.id ?? factory?.id ?? ''
+    const template = templateId ? await loadForEditing(templateId) : null
+    if (!template) return
+    const fresh = asNewProfile(template, t('profiles.newName'))
+    fresh.metadata = { ...fresh.metadata, description: '', tags: [], game: '', genre: 'general' }
+    openEditor(fresh)
+  }
+
+  const handleEditProfile = async (id: string): Promise<void> => {
+    const profile = await loadForEditing(id)
+    if (profile) openEditor(profile)
+  }
+
+  const handleDuplicateProfile = async (id: string): Promise<void> => {
+    // A copy of a factory or foreign profile would be saved as yours.
+    if (!flagsReady || foreignIds.includes(id) || factoryIds.includes(id)) return
+    const profile = await loadForEditing(id)
+    if (profile) openEditor(asNewProfile(profile, `${profile.metadata.name} ${t('profiles.copySuffix')}`))
+  }
+
+  // Canceled and busy are not errors; every other failure maps to a message, never to a file path.
+  const transferMessage = (res: ProfileTransferResult): string | null => {
+    switch (res.reason) {
+      case 'canceled':
+      case 'busy':
+        return null
+      case 'format':
+        return t('profiles.transfer.format')
+      case 'newer':
+        return t('profiles.transfer.newer')
+      case 'invalid':
+        return `${t('profiles.transfer.invalid')} ${(res.errors ?? []).join(' · ')}`
+      case 'too-large':
+        return t('profiles.transfer.tooLarge')
+      case 'not-found':
+        return t('profiles.error.generic')
+      case 'factory':
+        return t('profiles.transfer.factory')
+      case 'foreign':
+        return t('profiles.transfer.foreign')
+      case 'no-author':
+        return t('profiles.transfer.noAuthor')
+      case 'duplicate':
+        return t('profiles.transfer.duplicate')
+      case 'duplicate-trash':
+        return t('profiles.transfer.duplicateTrash')
+      case 'expired':
+        return t('profiles.transfer.expired')
+      case 'author-name':
+        return t('profiles.transfer.authorName')
+      default:
+        return t('profiles.transfer.io')
+    }
+  }
+
+  const failedTransfer: ProfileTransferResult = { success: false, reason: 'io' }
+
+  const showTransferFailure = (res: ProfileTransferResult): void => {
+    const message = transferMessage(res)
+    if (message) setProfileError(message)
+  }
+
+  // Import: the main process reads and keeps the file; the renderer only sees a preview until it confirms.
+  const handleImportProfile = async (): Promise<void> => {
+    const res = await window.key2pad.importProfile().catch(() => failedTransfer)
+    if (res.success && res.token && res.preview) {
+      setImporting({ token: res.token, preview: res.preview })
+      return
+    }
+    showTransferFailure(res)
+  }
+
+  const cancelImport = (): void => {
+    if (importing) void window.key2pad.cancelImport(importing.token).catch(() => undefined)
+    setImporting(null)
+  }
+
+  const confirmImport = async (): Promise<void> => {
+    if (!importing) return
+    const { token, preview } = importing
+    setImporting(null)
+    const res = await window.key2pad.confirmImport(token).catch(() => failedTransfer)
+    if (res.success) {
+      await refreshProfiles()
+      setNotice(t('profiles.transfer.imported').split('{name}').join(preview.name))
+      return
+    }
+    showTransferFailure(res)
+  }
+
+  const handleExportProfile = async (id: string): Promise<void> => {
+    const res = await window.key2pad.checkExport(id).catch(() => failedTransfer)
+    if (res.success) {
+      setExporting({ id, profileName: res.profileName ?? '', authorName: res.authorName ?? '' })
+      return
+    }
+    showTransferFailure(res)
+  }
+
+  const confirmExport = async (authorName: string): Promise<void> => {
+    if (!exporting) return
+    const { id } = exporting
+    setExporting(null)
+    const res = await window.key2pad.exportProfile(id, authorName).catch(() => failedTransfer)
+    if (res.success) {
+      await refreshProfiles()
+      setNotice(t('profiles.transfer.exported'))
+      return
+    }
+    showTransferFailure(res)
+  }
+
+  const confirmDelete = async (): Promise<void> => {
+    if (!deleting) return
+    const { id, name } = deleting
+    setDeleting(null)
+    setLeavingId(id)
+    await afterMotion(CARD_EXIT_MS)
+    const res = await window.key2pad.deleteProfile(id).catch(() => ({ success: false, errors: [] as string[] }))
+    if (res.success) {
+      setFavorites((f) => f.filter((x) => x !== id))
+      setToastLeaving(false)
+      setToast({ id, name })
+    } else {
+      setProfileError((res.errors ?? []).join(' · ') || t('profiles.error.generic'))
+    }
+    await refreshProfiles()
+    setLeavingId(null)
+  }
+
+  const viewDeleted = (): void => {
+    if (!toast) return
+    const { id } = toast
+    dismissToast(toast)
+    leaveEditor(() => {
+      setFocusDeleted({ id, nonce: Date.now() })
+      setPage('settings')
+    })
+  }
+
+  const undoDelete = async (): Promise<void> => {
+    if (!toast) return
+    const { id } = toast
+    dismissToast(toast)
+    const res = await window.key2pad.restoreProfile(id)
+    if (!res.success) setProfileError((res.errors ?? []).join(' · ') || t('profiles.error.generic'))
+    await refreshProfiles()
   }
 
   const handleToggleFavorite = (id: string): void => {
@@ -245,7 +540,7 @@ function AppInner(): JSX.Element {
         <div className="app-layout">
           <Sidebar
             currentPage={page}
-            onNavigate={setPage}
+            onNavigate={(next) => leaveEditor(() => setPage(next))}
             pipelineStatus={pipelineStatus}
           />
           <main className="content">
@@ -261,7 +556,19 @@ function AppInner(): JSX.Element {
                 favorites={favorites}
               />
             )}
-            {page === 'profiles' && (
+            {page === 'profiles' && editing && (
+              <ProfileEditorPage
+                key={editorKey}
+                initial={editing}
+                isFactory={factoryIds.includes(editing.metadata.id)}
+                isForeign={foreignIds.includes(editing.metadata.id)}
+                pipelineStatus={pipelineStatus}
+                onClose={() => leaveEditor(() => undefined)}
+                onSaved={() => { void refreshProfiles() }}
+                onDirtyChange={setEditorDirty}
+              />
+            )}
+            {page === 'profiles' && !editing && (
               <ProfilesPage
                 profiles={profiles}
                 activeProfileId={activeProfileId}
@@ -269,18 +576,107 @@ function AppInner(): JSX.Element {
                 pipelineRunning={pipelineStatus === 'running'}
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}
+                factoryIds={factoryIds}
+                modifiedIds={modifiedIds}
+                foreignIds={foreignIds}
+                leavingId={leavingId}
+                copyReady={flagsReady}
+                onNew={() => { void handleNewProfile() }}
+                onEdit={(id) => { void handleEditProfile(id) }}
+                onDuplicate={(id) => { void handleDuplicateProfile(id) }}
+                onExport={(id) => { void handleExportProfile(id) }}
+                onImport={() => { void handleImportProfile() }}
+                onDelete={(id) => setDeleting(profiles.find((p) => p.id === id) ?? null)}
               />
             )}
             {page === 'settings' && (
               <SettingsPage
                 overlayVisible={!!overlayVisible}
                 onToggleOverlay={handleToggleOverlay}
+                profiles={profiles}
+                modifiedIds={modifiedIds}
+                focusDeleted={focusDeleted}
+                onFocusDeletedHandled={() => setFocusDeleted(null)}
+                onProfilesChanged={() => { void refreshProfiles() }}
+                pipelineStatus={pipelineStatus}
               />
             )}
-            {page === 'help' && <HelpPage />}
+            {page === 'support' && <SupportPage />}
           </main>
         </div>
         <UpdateToast />
+        {profileError && (
+          <div className="profile-toast is-error" role="alert">
+            <span>{profileError}</span>
+            <button type="button" className="profile-toast-btn" onClick={() => setProfileError(null)}>×</button>
+          </div>
+        )}
+        {toast && !profileError && (
+          <div
+            className={toastLeaving ? 'profile-toast is-deleted is-leaving' : 'profile-toast is-deleted'}
+            role="status"
+            onMouseEnter={() => setToastHeld(true)}
+            onMouseLeave={() => setToastHeld(false)}
+            onFocus={() => setToastHeld(true)}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setToastHeld(false) }}
+          >
+            <div className="profile-toast-text">
+              <span>{t('profiles.deleted.toast').split('{name}').join(toast.name)}</span>
+              <span className="profile-toast-sub">{t('profiles.deleted.where')}</span>
+            </div>
+            <div className="profile-toast-actions">
+              <button type="button" className="profile-toast-action" onClick={() => { void undoDelete() }}>
+                {t('profiles.deleted.undo')}
+              </button>
+              <button type="button" className="profile-toast-action is-accent" onClick={viewDeleted}>
+                {t('profiles.deleted.view')}
+                <IconArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+        {notice && !profileError && !toast && (
+          <div className="profile-toast" role="status">
+            <span>{notice}</span>
+          </div>
+        )}
+        {deleting && (
+          <ConfirmDialog
+            title={t('profiles.delete.title').split('{name}').join(deleting.name)}
+            detail={t('profiles.delete.detail')}
+            confirmLabel={t('profiles.delete.confirm')}
+            cancelLabel={t('profiles.delete.cancel')}
+            onCancel={() => setDeleting(null)}
+            onConfirm={() => { void confirmDelete() }}
+          />
+        )}
+        {importing && (
+          <ImportConfirm preview={importing.preview} onCancel={cancelImport} onConfirm={() => { void confirmImport() }} />
+        )}
+        {exporting && (
+          <ExportConfirm
+            profileName={exporting.profileName}
+            initialAuthor={exporting.authorName}
+            onCancel={() => setExporting(null)}
+            onConfirm={(name) => { void confirmExport(name) }}
+          />
+        )}
+        {pendingLeave && (
+          <ConfirmDialog
+            title={t('editor.leave.title')}
+            detail={t('editor.leave.detail')}
+            confirmLabel={t('editor.leave.confirm')}
+            cancelLabel={t('editor.leave.cancel')}
+            onCancel={() => setPendingLeave(null)}
+            onConfirm={() => {
+              const next = pendingLeave
+              setPendingLeave(null)
+              setEditing(null)
+              setEditorDirty(false)
+              next()
+            }}
+          />
+        )}
       </>
     )
   }

@@ -1,4 +1,5 @@
 #include "translator_engine.h"
+#include "stick_math.h"
 #include <algorithm>
 #include <cmath>
 
@@ -31,8 +32,9 @@ void TranslatorEngine::ProcessKey(const KeyEvent& event) {
         bool left = keyStates_[leftStick_.left];
         bool right = keyStates_[leftStick_.right];
 
-        state_.leftStickY = CalculateStickAxis(down, up, leftStick_.sensitivity);
-        state_.leftStickX = CalculateStickAxis(left, right, leftStick_.sensitivity);
+        const StickAxes axes = StickTarget(up, down, left, right, leftStick_.sensitivity);
+        state_.leftStickX = axes.x;
+        state_.leftStickY = axes.y;
     }
 
     {
@@ -41,8 +43,9 @@ void TranslatorEngine::ProcessKey(const KeyEvent& event) {
         bool left = keyStates_[rightStick_.left];
         bool right = keyStates_[rightStick_.right];
 
-        state_.rightStickY = CalculateStickAxis(down, up, rightStick_.sensitivity);
-        state_.rightStickX = CalculateStickAxis(left, right, rightStick_.sensitivity);
+        const StickAxes axes = StickTarget(up, down, left, right, rightStick_.sensitivity);
+        state_.rightStickX = axes.x;
+        state_.rightStickY = axes.y;
     }
 }
 
@@ -70,21 +73,6 @@ void TranslatorEngine::Reset() {
     std::lock_guard lock(stateMutex_);
     state_ = {};
     keyStates_.clear();
-}
-
-int16_t TranslatorEngine::CalculateStickAxis(
-    bool negativeDown, bool positiveDown, float sensitivity
-) const {
-    if (negativeDown == positiveDown) {
-        return 0; // Both or neither pressed: centered
-    }
-
-    // Digital to analog: full deflection scaled by sensitivity
-    float value = positiveDown ? 1.0f : -1.0f;
-    value *= sensitivity;
-    value = std::clamp(value, -1.0f, 1.0f);
-
-    return static_cast<int16_t>(value * 32767.0f);
 }
 
 } // namespace key2pad

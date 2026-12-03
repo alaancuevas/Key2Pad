@@ -12,6 +12,8 @@ import { createTray, destroyTray } from './windows/tray'
 import { destroyOverlayWindow } from './windows/overlay'
 import { ConfigManager } from './services/config-manager'
 import { cleanLegacyData } from './services/legacy-cleanup'
+import { setTrustedWindow, isForeignNavigation } from './ipc/sender-guard'
+import { isAllowedExternalUrl } from './services/external-links'
 
 let isShuttingDown = false
 
@@ -48,6 +50,8 @@ function createMainWindow(): void {
     },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      // Closed outside development: the profile locks only hold in the app as published.
+      devTools: is.dev,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -94,18 +98,30 @@ function createMainWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    try {
-      const parsedUrl = new URL(details.url)
-      if (parsedUrl.protocol === 'https:') {
-        shell.openExternal(details.url)
-      } else {
-        console.warn(`[SECURITY] Blocked non-HTTPS URL navigation: ${details.url}`)
-      }
-    } catch (err) {
-      console.error('[SECURITY] Invalid URL format attempted:', err)
+    if (isAllowedExternalUrl(details.url)) {
+      shell.openExternal(details.url).catch((err) => console.error('[LINKS] openExternal failed:', err))
+    } else {
+      console.warn('[SECURITY] Blocked a link outside github.com and ko-fi.com')
     }
     return { action: 'deny' }
   })
+
+  // The page the app loads is the only one allowed to call the profile-writing IPC channels.
+  const win = mainWindow
+  win.webContents.once('did-finish-load', () => {
+    setTrustedWindow({
+      getMainFrame: () => (win.isDestroyed() ? null : win.webContents.mainFrame),
+      url: win.webContents.mainFrame.url
+    })
+  })
+  const blockForeignNavigation = (event: Electron.Event & { url: string }): void => {
+    if (isForeignNavigation(event.url)) {
+      console.warn(`[SECURITY] Blocked navigation to ${event.url}`)
+      event.preventDefault()
+    }
+  }
+  win.webContents.on('will-navigate', blockForeignNavigation)
+  win.webContents.on('will-frame-navigate', blockForeignNavigation)
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -127,10 +143,8 @@ app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.key2pad.app')
 
   app.on('browser-window-created', (_, window) => {
+    // The pause key is filtered in the renderer (usePauseKey), where the VK code is known.
     window.webContents.on('before-input-event', (_event, input) => {
-      if (input.key === 'F12') {
-        _event.preventDefault()
-      }
       if (!is.dev && input.code === 'KeyR' && (input.control || input.meta)) {
         _event.preventDefault()
       }

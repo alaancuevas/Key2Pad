@@ -31,6 +31,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Native stick math test
+        if: runner.os == 'macOS'
+        run: |
+          c++ -std=c++17 -Wall -Wextra -I src/native tests/native/stick_math_test.cpp -o stick_math_test
+          ./stick_math_test
 
   secret-scan:
     name: Secret scan
@@ -94,6 +99,8 @@ jobs:
           check "native addon unpacked from asar" "$(find "$res/app.asar.unpacked" -name 'key2pad_native*.node' 2>/dev/null | head -1)"
           check "ViGEmBus installer" "$(ls "$res/drivers/ViGEmBus_Setup.exe" 2>/dev/null)"
           check "HidHide installer" "$(ls "$res/drivers/HidHide_Setup.exe" 2>/dev/null)"
+          for state in stopped running paused; do check "tray icon $state.ico" "$(ls "$res/tray/$state.ico" 2>/dev/null)"; done
+          if ls "$res/tray"/*.svg >/dev/null 2>&1; then echo "::error title=Package check::tray SVG masters must not ship"; fail=1; fi
           [ -f release/latest.yml ] && cat release/latest.yml
           exit $fail
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

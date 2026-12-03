@@ -11,6 +11,23 @@ export const IPC_CHANNELS = {
   PROFILE_LOAD: 'profile:load',
   PROFILE_GET: 'profile:get',
   PROFILE_GET_ACTIVE: 'profile:get-active',
+  PROFILE_FLAGS: 'profile:flags',
+  PROFILE_SAVE: 'profile:save',
+  PROFILE_DELETE: 'profile:delete',
+  PROFILE_LIST_DELETED: 'profile:list-deleted',
+  PROFILE_RESTORE: 'profile:restore',
+  PROFILE_PURGE: 'profile:purge',
+  PROFILE_RESET_DEFAULT: 'profile:reset-default',
+  PROFILE_CAPTURE: 'profile:capture',
+  PROFILE_IMPORT: 'profile:import',
+  PROFILE_EXPORT: 'profile:export',
+  PROFILE_EXPORT_CHECK: 'profile:export-check',
+  PROFILE_IMPORT_CONFIRM: 'profile:import-confirm',
+  PROFILE_IMPORT_CANCEL: 'profile:import-cancel',
+
+  PAUSE_KEY_GET: 'settings:get-pause-key',
+  PAUSE_KEY_SET: 'settings:set-pause-key',
+  PAUSE_KEY_USAGE: 'settings:pause-key-usage',
 
   CONFIG_GET: 'config:get',
   CONFIG_SET: 'config:set',
@@ -126,12 +143,68 @@ export interface UpdateState {
   lastCheckAt: string | null // ISO
 }
 
+// Field names match what the native addon sends (addon.cpp, PostKeyEventToJs).
 export interface KeyboardEventPayload {
   vkCode: number
   scanCode: number
   isDown: boolean
   isExtended: boolean
   timestamp: number
-  pausedState: boolean
+  paused: boolean
   isPauseToggle: boolean
+}
+
+export interface ProfileFlags {
+  factoryIds: string[]
+  modifiedIds: string[]
+  foreignIds: string[]
+}
+
+export interface ProfileActionResult {
+  success: boolean
+  id?: string
+  errors?: string[]
+}
+
+export type ProfileTransferFailure =
+  | 'untrusted'
+  | 'busy'
+  | 'canceled'
+  | 'not-found'
+  | 'format'
+  | 'newer'
+  | 'invalid'
+  | 'too-large'
+  | 'io'
+  | 'factory'
+  | 'foreign'
+  | 'no-author'
+  | 'duplicate'
+  | 'duplicate-trash'
+  | 'expired'
+  | 'author-name'
+
+/** What the import confirmation shows. The profile itself stays in the main process until confirmed. */
+export interface ImportPreview {
+  name: string
+  author: string
+  game: string
+  description: string
+  keyCount: number
+  foreign: boolean
+}
+
+/** Result of importing or exporting a profile file. It never carries a file path. */
+export interface ProfileTransferResult {
+  success: boolean
+  reason?: ProfileTransferFailure
+  errors?: string[]
+  /** Import: the preview and the token that confirms it. */
+  preview?: ImportPreview
+  token?: string
+  /** Import confirmed: the id of the saved profile. */
+  id?: string
+  /** Export check: the profile name and the last author name used. */
+  profileName?: string
+  authorName?: string
 }

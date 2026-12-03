@@ -33,8 +33,12 @@ function crc32(buf: Buffer): number {
 
 const MAGIC = 'K2PF'
 const HEADER_SIZE = 16
-const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 1
+// Cap for a whole .k2p file, shared by saving and importing.
+export const MAX_PROFILE_FILE_BYTES = 256 * 1024
 const FLAG_GZIPPED = 0x01
+// A profile's JSON is a few KB; the cap stops a crafted file from inflating without bound.
+const MAX_JSON_BYTES = 1024 * 1024
 
 export class K2PFormatError extends Error {
   constructor(message: string) {
@@ -85,7 +89,13 @@ export function deserialize(buf: Buffer): K2PProfile {
 
   let jsonBuf: Buffer
   if (flags & FLAG_GZIPPED) {
-    jsonBuf = gunzipSync(compressedBody)
+    try {
+      jsonBuf = gunzipSync(compressedBody, { maxOutputLength: MAX_JSON_BYTES })
+    } catch (err) {
+      throw new K2PFormatError(`Invalid body: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  } else if (compressedBody.length > MAX_JSON_BYTES) {
+    throw new K2PFormatError('Body too large')
   } else {
     jsonBuf = compressedBody
   }
@@ -106,5 +116,6 @@ export function deserialize(buf: Buffer): K2PProfile {
     flags
   }
 
-  return { header, ...payload } as K2PProfile
+  // The binary header goes last so a "header" key inside the JSON cannot replace it.
+  return { ...payload, header } as K2PProfile
 }

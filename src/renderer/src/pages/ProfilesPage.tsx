@@ -1,9 +1,11 @@
 import { useMemo, useState, useCallback } from 'react'
 import type { ProfileMetadata } from '@shared/types'
 import { ProfileDetailModal } from '../components/ProfileDetailModal'
+import { ProfileDates } from '../components/ProfileDates'
 import { ProfileIcon, GAME_STEAM_IDS } from '../utils/icons'
 import { GenreGlyph } from '../components/GenreGlyph'
 import { useI18n } from '../i18n/I18nProvider'
+import { IconCopy, IconEdit, IconExport, IconImport, IconPlus, IconTrash } from '../components/icons'
 import type { TranslationKey } from '../i18n/translations'
 
 interface ProfilesPageProps {
@@ -13,13 +15,27 @@ interface ProfilesPageProps {
   pipelineRunning: boolean
   favorites?: string[]
   onToggleFavorite?: (id: string) => void
+  factoryIds: string[]
+  modifiedIds: string[]
+  foreignIds: string[]
+  /** The card being deleted, faded out before it leaves the list. */
+  leavingId?: string | null
+  /** False until the profile flags arrive: New and Duplicate cannot tell a foreign profile yet. */
+  copyReady: boolean
+  onNew: () => void
+  onEdit: (id: string) => void
+  onDuplicate: (id: string) => void
+  onExport: (id: string) => void
+  onImport: () => void
+  onDelete: (id: string) => void
 }
 
-type FilterMode = 'all' | 'favorites' | 'generic' | 'coop' | 'single'
+type FilterMode = 'all' | 'favorites' | 'mine' | 'generic' | 'coop' | 'single'
 
 const FILTERS: { id: FilterMode; label: TranslationKey }[] = [
   { id: 'all',       label: 'profiles.filter.all' },
   { id: 'favorites', label: 'profiles.filter.favorites' },
+  { id: 'mine',      label: 'profiles.filter.mine' },
   { id: 'generic',   label: 'profiles.filter.generic' },
   { id: 'coop',      label: 'profiles.filter.coop' },
   { id: 'single',    label: 'profiles.filter.single' }
@@ -43,7 +59,16 @@ function ProfileCard({
   onActivate,
   onToggleFavorite,
   pipelineRunning,
-  onSelectDetail
+  onSelectDetail,
+  isFactory,
+  isModified,
+  isForeign,
+  isLeaving,
+  copyReady,
+  onEdit,
+  onDuplicate,
+  onExport,
+  onDelete
 }: {
   profile: ProfileMetadata
   isActive: boolean
@@ -52,13 +77,22 @@ function ProfileCard({
   onToggleFavorite?: (id: string) => void
   pipelineRunning: boolean
   onSelectDetail: (id: string) => void
+  isFactory: boolean
+  isModified: boolean
+  isForeign: boolean
+  isLeaving: boolean
+  copyReady: boolean
+  onEdit: (id: string) => void
+  onDuplicate: (id: string) => void
+  onExport: (id: string) => void
+  onDelete: (id: string) => void
 }) {
   const { t } = useI18n()
   const hasSteamCover = profile.game ? Boolean(GAME_STEAM_IDS[profile.game]) : false
 
   return (
     <div
-      className={`profile-card-v2 ${isActive ? 'is-active' : ''}`}
+      className={`profile-card-v2 ${isActive ? 'is-active' : ''} ${isLeaving ? 'is-leaving' : ''}`}
       onClick={() => onSelectDetail(profile.id)}
       role="button"
       tabIndex={0}
@@ -75,6 +109,56 @@ function ProfileCard({
         <div className="profile-card-cover-shade" />
 
         {isActive && <span className="profile-card-active-badge">{t('profiles.active')}</span>}
+
+        <div className="profile-card-actions">
+          <button
+            type="button"
+            className="profile-card-action"
+            onClick={(e) => { e.stopPropagation(); onEdit(profile.id) }}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={t('profiles.action.edit')}
+            title={t('profiles.action.edit')}
+          >
+            <IconEdit size={16} />
+          </button>
+          {/* A copy would be yours and exportable, so factory and foreign profiles are not copied. */}
+          {!isForeign && !isFactory && (
+            <button
+              type="button"
+              className="profile-card-action"
+              disabled={!copyReady}
+              onClick={(e) => { e.stopPropagation(); onDuplicate(profile.id) }}
+              onKeyDown={(e) => e.stopPropagation()}
+              aria-label={t('profiles.action.duplicate')}
+              title={t('profiles.action.duplicate')}
+            >
+              <IconCopy size={16} />
+            </button>
+          )}
+          {/* Factory profiles ship with the app and foreign ones belong to their author: neither is exported. */}
+          {!isForeign && !isFactory && (
+            <button
+              type="button"
+              className="profile-card-action"
+              onClick={(e) => { e.stopPropagation(); onExport(profile.id) }}
+              onKeyDown={(e) => e.stopPropagation()}
+              aria-label={t('profiles.action.export')}
+              title={t('profiles.action.export')}
+            >
+              <IconExport size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="profile-card-action is-danger"
+            onClick={(e) => { e.stopPropagation(); onDelete(profile.id) }}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={t('profiles.action.delete')}
+            title={t('profiles.action.delete')}
+          >
+            <IconTrash size={16} />
+          </button>
+        </div>
 
         {onToggleFavorite && (
           <button
@@ -93,6 +177,12 @@ function ProfileCard({
         <div className="profile-card-titles">
           <div className="profile-card-name h-3">{profile.name}</div>
           <div className="profile-card-genre caption">{t(GENRE_KEYS[profile.genre ?? 'general'] ?? 'profiles.genre.general')}</div>
+          <div className="profile-card-badges">
+            <span className={`profile-card-badge ${isFactory ? 'is-factory' : isForeign ? 'is-imported' : 'is-mine'}`}>
+              {t(isFactory ? 'profiles.badge.factory' : isForeign ? 'profiles.badge.imported' : 'profiles.badge.mine')}
+            </span>
+            {isModified && <span className="profile-card-badge is-modified">{t('profiles.badge.modified')}</span>}
+          </div>
         </div>
 
         {profile.description && (
@@ -106,6 +196,8 @@ function ProfileCard({
             ))}
           </div>
         )}
+
+        <ProfileDates metadata={profile} isFactory={isFactory} withTime={false} className="profile-card-date" />
 
         {!isActive && pipelineRunning && (
           <button
@@ -126,7 +218,18 @@ export function ProfilesPage({
   onActivate,
   pipelineRunning,
   favorites = [],
-  onToggleFavorite
+  onToggleFavorite,
+  factoryIds,
+  modifiedIds,
+  foreignIds,
+  leavingId,
+  copyReady,
+  onNew,
+  onEdit,
+  onDuplicate,
+  onExport,
+  onImport,
+  onDelete
 }: ProfilesPageProps): JSX.Element {
   const { t } = useI18n()
   const [filter, setFilter] = useState<FilterMode>('all')
@@ -140,6 +243,7 @@ export function ProfilesPage({
   const filteredProfiles = useMemo(() => {
     let list = profiles
     if (filter === 'favorites') list = list.filter(p => favorites.includes(p.id))
+    else if (filter === 'mine') list = list.filter(p => !factoryIds.includes(p.id))
     else if (filter === 'generic') list = list.filter(p => !p.game)
     else if (filter === 'coop') list = list.filter(p => p.game && (p.tags?.includes('coop') || p.tags?.includes('rpt')))
     else if (filter === 'single') list = list.filter(p => p.game && !(p.tags?.includes('coop') || p.tags?.includes('rpt')))
@@ -153,12 +257,22 @@ export function ProfilesPage({
       )
     }
     return list
-  }, [profiles, filter, search, favorites])
+  }, [profiles, filter, search, favorites, factoryIds])
 
   return (
     <div className="profiles-page">
       <header className="profiles-header">
         <div className="profiles-header-titles">
+          <div className="profiles-header-actions">
+            <button type="button" className="btn btn-secondary profiles-import" onClick={onImport}>
+              <IconImport size={16} />
+              {t('profiles.import')}
+            </button>
+            <button type="button" className="btn btn-primary profiles-new" onClick={onNew} disabled={!copyReady}>
+              <IconPlus size={16} />
+              {t('profiles.new')}
+            </button>
+          </div>
           <h1 className="profiles-title">{t('profiles.title')}</h1>
           <div className="profiles-count">
             <span className="profiles-count-number">{filteredProfiles.length}</span>
@@ -218,6 +332,15 @@ export function ProfilesPage({
               onToggleFavorite={onToggleFavorite}
               pipelineRunning={pipelineRunning}
               onSelectDetail={handleSelectDetail}
+              isFactory={factoryIds.includes(profile.id)}
+              isModified={modifiedIds.includes(profile.id)}
+              isForeign={foreignIds.includes(profile.id)}
+              isLeaving={profile.id === leavingId}
+              copyReady={copyReady}
+              onEdit={onEdit}
+              onDuplicate={onDuplicate}
+              onExport={onExport}
+              onDelete={onDelete}
             />
           ))}
         </div>
@@ -234,6 +357,7 @@ export function ProfilesPage({
           onClose={() => setSelectedDetailId(null)}
           onActivate={() => onActivate(selectedDetailId)}
           isActive={selectedDetailId === activeProfileId}
+          isFactory={factoryIds.includes(selectedDetailId)}
         />
       )}
     </div>

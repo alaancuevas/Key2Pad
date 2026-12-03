@@ -72,8 +72,6 @@ public:
     void Reset();
 
 private:
-    int16_t CalculateStickAxis(bool negativeDown, bool positiveDown, float sensitivity) const;
-
     mutable std::mutex stateMutex_;
     GamepadState state_{};
     ButtonBindings buttons_{};

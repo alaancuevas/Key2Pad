@@ -126,7 +126,7 @@ LRESULT CALLBACK KeyboardInterceptor::LowLevelKeyboardProc(int nCode, WPARAM wPa
         self->callback_(event);
     }
 
-    // The pause hotkey (F12 by default) must reach the OS so the keyboard can always be recovered.
+    // The pause key must reach the OS so the keyboard can always be recovered.
     // While paused, every key passes through to Windows.
     if (isHotkey || wasPaused) {
         return CallNextHookEx(nullptr, nCode, wParam, lParam);

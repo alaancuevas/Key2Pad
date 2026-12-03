@@ -1,24 +1,45 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import {
   IconSettings,
   IconMonitor,
   IconBell,
   IconInfo,
   IconKeyboard,
-  IconRefresh
+  IconRefresh,
+  IconTrash,
+  IconEdit,
+  IconLayers,
+  IconArrowLeft,
+  IconChevronRight,
+  IconScale,
+  IconFileText
 } from '../components/icons'
-import type { KeyboardDevice } from '@shared/types'
+import { LegalModal, type LegalDoc } from '../components/LegalModal'
+import { IPC_CHANNELS } from '@shared/types'
+import type { IPCChannel, KeyboardDevice, KeyboardEventPayload, PipelineStatus, ProfileMetadata } from '@shared/types'
+import { vkFromBrowserKey, vkToLabel } from '@shared/keys'
+import { DEFAULT_PAUSE_VK, isRiskyPauseKey, pauseKeyRejection } from '@shared/pause-key'
+import { publishPauseKey, usePauseKey } from '../app/usePauseKey'
 import { useI18n } from '../i18n/I18nProvider'
 import { LANGUAGES } from '../i18n/translations'
 import { useUpdate } from '../app/UpdateProvider'
 import { Switch } from '../components/Switch'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 
 interface SettingsPageProps {
   overlayVisible: boolean
   onToggleOverlay: () => void
+  profiles: ProfileMetadata[]
+  modifiedIds: string[]
+  /** Opens Deleted profiles with this profile first and marked; a new nonce repeats it. */
+  focusDeleted?: { id: string; nonce: number } | null
+  /** Called once the request is applied, so coming back to Settings later does not reopen the list. */
+  onFocusDeletedHandled?: () => void
+  onProfilesChanged: () => void
+  pipelineStatus: PipelineStatus
 }
 
-export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPageProps): JSX.Element {
+export function SettingsPage({ overlayVisible, onToggleOverlay, profiles, modifiedIds, focusDeleted, onFocusDeletedHandled, onProfilesChanged, pipelineStatus }: SettingsPageProps): JSX.Element {
   const { t, lang, setLang } = useI18n()
   const { state: update, version } = useUpdate()
   const [autoUpdate, setAutoUpdate] = useState<boolean>(true)
@@ -27,8 +48,40 @@ export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPagePr
   const [showUpdateDetails, setShowUpdateDetails] = useState(false)
   const [isLanModeEnabled, setIsLanModeEnabled] = useState<boolean>(false)
   const [lanSelected, setLanSelected] = useState<{ path: string; name: string } | null>(null)
+  const [subview, setSubview] = useState<'deleted' | 'modified' | null>(null)
+  const [deleted, setDeleted] = useState<ProfileMetadata[]>([])
 
   const SHOW_LAN_COOP = false
+  const modified = profiles.filter((p) => modifiedIds.includes(p.id))
+
+  const [markedId, setMarkedId] = useState<string | null>(null)
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null)
+
+  const loadDeleted = (): void => {
+    window.key2pad.listDeletedProfiles().then(setDeleted).catch(() => setDeleted([]))
+  }
+  // Reloads whenever the live list changes, so a delete or restore elsewhere shows here too.
+  useEffect(loadDeleted, [profiles])
+
+  useEffect(() => {
+    if (!focusDeleted) return
+    loadDeleted()
+    setSubview('deleted')
+    setMarkedId(focusDeleted.id)
+    onFocusDeletedHandled?.()
+    // focusDeleted is a new object on every request from the toast, so each one runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusDeleted])
+
+  useEffect(() => {
+    if (!markedId) return
+    const timer = setTimeout(() => setMarkedId(null), 4000)
+    return () => clearTimeout(timer)
+  }, [markedId])
+  const profilesChanged = (): void => {
+    loadDeleted()
+    onProfilesChanged()
+  }
 
   useEffect(() => {
     window.key2pad.getConfig('updateChecksEnabled').then((v) => {
@@ -115,6 +168,18 @@ export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPagePr
     ? new Date(update.lastCheckAt).toLocaleString()
     : t('settings.updates.never')
 
+  if (subview) {
+    return (
+      <ProfileListView
+        kind={subview}
+        items={subview === 'deleted' ? deleted : modified}
+        markedId={subview === 'deleted' ? markedId : null}
+        onBack={() => setSubview(null)}
+        onChanged={profilesChanged}
+      />
+    )
+  }
+
   return (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -137,13 +202,7 @@ export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPagePr
             ))}
           </select>
         </SettingsRow>
-        <SettingsRow
-          icon={<IconKeyboard size={18} />}
-          label={t('settings.hotkey')}
-          desc={t('settings.hotkey.desc')}
-        >
-          <span className="settings-kbd">F12</span>
-        </SettingsRow>
+        <PauseKeyRow pipelineStatus={pipelineStatus} />
       </SettingsCard>
 
       <SettingsCard icon={<IconMonitor size={16} />} title={t('settings.overlay')}>
@@ -265,6 +324,23 @@ export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPagePr
         </SettingsCard>
       )}
 
+      <SettingsCard icon={<IconLayers size={16} />} title={t('settings.profiles')}>
+        <NavRow
+          icon={<IconTrash size={16} />}
+          label={t('settings.deleted.title')}
+          desc={t('settings.deleted.desc')}
+          count={deleted.length}
+          onOpen={() => setSubview('deleted')}
+        />
+        <NavRow
+          icon={<IconEdit size={16} />}
+          label={t('settings.modified.title')}
+          desc={t('settings.modified.desc')}
+          count={modified.length}
+          onOpen={() => setSubview('modified')}
+        />
+      </SettingsCard>
+
       <SettingsCard icon={<IconBell size={16} />} title={t('settings.updates')}>
         <SettingsRow
           label={t('settings.updates.autoCheck')}
@@ -375,6 +451,306 @@ export function SettingsPage({ overlayVisible, onToggleOverlay }: SettingsPagePr
           <span>Xbox 360 Virtual</span>
         </SettingsRow>
       </SettingsCard>
+
+      <SettingsCard icon={<IconScale size={16} />} title={t('settings.legal')}>
+        <div className="settings-actions-grid">
+          <button type="button" className="settings-action-card" onClick={() => setLegalDoc('terms')}>
+            <IconFileText size={20} />
+            <div className="settings-action-card-text">
+              <div className="settings-action-card-title">{t('settings.legal.terms')}</div>
+              <div className="settings-action-card-desc">{t('settings.legal.terms.desc')}</div>
+            </div>
+          </button>
+          <button type="button" className="settings-action-card" onClick={() => setLegalDoc('privacy')}>
+            <IconFileText size={20} />
+            <div className="settings-action-card-text">
+              <div className="settings-action-card-title">{t('settings.legal.privacy')}</div>
+              <div className="settings-action-card-desc">{t('settings.legal.privacy.desc')}</div>
+            </div>
+          </button>
+        </div>
+      </SettingsCard>
+      {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+    </div>
+  )
+}
+
+// Capture follows the editor: from the hook while paused, from the browser while stopped,
+// never while running (the hook swallows the keyboard).
+function PauseKeyRow({ pipelineStatus }: { pipelineStatus: PipelineStatus }): JSX.Element {
+  const { t } = useI18n()
+  const pauseVk = usePauseKey()
+  const [capturing, setCapturing] = useState(false)
+  const [candidate, setCandidate] = useState<{ vk: number; risky: boolean; usedBy: string[] } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const running = pipelineStatus === 'running'
+
+  const apply = async (vk: number): Promise<void> => {
+    setCandidate(null)
+    try {
+      const res = await window.key2pad.setPauseKey(vk)
+      if (res.success) publishPauseKey(vk)
+      else setError(t('settings.hotkey.reject.invalid'))
+    } catch {
+      setError(t('profiles.error.generic'))
+    }
+  }
+
+  const choose = async (vk: number): Promise<void> => {
+    setCapturing(false)
+    if (vk === pauseVk) return
+    const reason = pauseKeyRejection(vk)
+    if (reason) {
+      setError(t(`settings.hotkey.reject.${reason}`))
+      return
+    }
+    const usedBy = await window.key2pad.pauseKeyUsage(vk).catch(() => [] as string[])
+    const risky = isRiskyPauseKey(vk)
+    if (risky || usedBy.length > 0) setCandidate({ vk, risky, usedBy })
+    else await apply(vk)
+  }
+
+  useEffect(() => {
+    if (running) setCapturing(false)
+  }, [running])
+
+  useEffect(() => {
+    if (!capturing || running) return undefined
+    if (pipelineStatus === 'paused') {
+      void window.key2pad.setKeyCapture(true)
+      // Pressing the current pause key resumes in the hook first; the running state then ends the capture.
+      const onHookKey = (...args: unknown[]): void => {
+        const ev = args[0] as KeyboardEventPayload
+        if (!ev || !ev.isDown || ev.isPauseToggle) return
+        void choose(ev.vkCode)
+      }
+      const swallow = (e: KeyboardEvent): void => {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      window.key2pad.on(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+      window.addEventListener('keydown', swallow, true)
+      return () => {
+        void window.key2pad.setKeyCapture(false)
+        window.key2pad.off(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+        window.removeEventListener('keydown', swallow, true)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat) return
+      void choose(vkFromBrowserKey(e.keyCode, e.location))
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+    // choose reads pauseVk; capture restarts when it changes.
+  }, [capturing, running, pipelineStatus, pauseVk])
+
+  const label = candidate ? vkToLabel(candidate.vk) : ''
+  const detail = candidate
+    ? [
+        candidate.risky ? t('settings.hotkey.confirm.risky') : '',
+        candidate.usedBy.length > 0
+          ? t('settings.hotkey.confirm.used')
+              .split('{n}').join(String(candidate.usedBy.length))
+              .split('{names}').join(candidate.usedBy.slice(0, 3).join(', ') + (candidate.usedBy.length > 3 ? '…' : ''))
+          : ''
+      ].filter(Boolean).join(' ')
+    : ''
+
+  return (
+    <>
+      <SettingsRow
+        icon={<IconKeyboard size={18} />}
+        label={t('settings.hotkey')}
+        desc={running ? t('settings.hotkey.running') : t('settings.hotkey.desc')}
+      >
+        <div className="settings-row-actions">
+          {capturing ? (
+            <>
+              <span className="settings-hotkey-waiting" role="status">{t('settings.hotkey.press')}</span>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setCapturing(false)}>
+                {t('settings.hotkey.cancel')}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="settings-kbd">{vkToLabel(pauseVk)}</span>
+              {pauseVk !== DEFAULT_PAUSE_VK && (
+                <button type="button" className="btn btn-sm btn-secondary" disabled={running} onClick={() => void apply(DEFAULT_PAUSE_VK)}>
+                  {t('settings.hotkey.reset')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                disabled={running}
+                onClick={() => {
+                  setError(null)
+                  setCapturing(true)
+                }}
+              >
+                {t('settings.hotkey.change')}
+              </button>
+            </>
+          )}
+        </div>
+      </SettingsRow>
+      {error && <div className="settings-error" role="alert">{error}</div>}
+      {candidate && (
+        <ConfirmDialog
+          title={t('settings.hotkey.confirm.title').split('{key}').join(label)}
+          detail={detail}
+          confirmLabel={t('settings.hotkey.confirm.ok').split('{key}').join(label)}
+          cancelLabel={t('settings.hotkey.cancel')}
+          onCancel={() => setCandidate(null)}
+          onConfirm={() => void apply(candidate.vk)}
+        />
+      )}
+    </>
+  )
+}
+
+function NavRow({
+  icon,
+  label,
+  desc,
+  count,
+  onOpen
+}: {
+  icon: ReactNode
+  label: string
+  desc: string
+  count: number
+  onOpen: () => void
+}): JSX.Element {
+  return (
+    <button type="button" className="settings-row settings-nav-row" onClick={onOpen}>
+      <span className="settings-row-icon">{icon}</span>
+      <span className="settings-row-text">
+        <span className="settings-row-label">{label}</span>
+        <span className="settings-row-desc">{desc}</span>
+      </span>
+      <span className="settings-nav-count">{count}</span>
+      <IconChevronRight size={16} />
+    </button>
+  )
+}
+
+// Deleted and modified profiles live on their own screen so Settings stays short however many there are.
+function ProfileListView({
+  kind,
+  items,
+  markedId,
+  onBack,
+  onChanged
+}: {
+  kind: 'deleted' | 'modified'
+  items: ProfileMetadata[]
+  /** The profile just deleted from the toast: listed first, outlined and labelled for a few seconds. */
+  markedId?: string | null
+  onBack: () => void
+  onChanged: () => void
+}): JSX.Element {
+  const { t } = useI18n()
+  const markedRef = useRef<HTMLDivElement>(null)
+  const ordered = markedId ? [...items.filter((p) => p.id === markedId), ...items.filter((p) => p.id !== markedId)] : items
+  useEffect(() => {
+    markedRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [markedId, items.length])
+  const [purging, setPurging] = useState<ProfileMetadata | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const run = async (action: Promise<{ success: boolean; errors?: string[] }>): Promise<void> => {
+    setError(null)
+    try {
+      const res = await action
+      if (!res.success) setError((res.errors ?? []).join(' · ') || t('profiles.error.generic'))
+    } catch {
+      setError(t('profiles.error.generic'))
+    }
+    onChanged()
+  }
+
+  const title = kind === 'deleted' ? t('settings.deleted.title') : t('settings.modified.title')
+  const empty = kind === 'deleted' ? t('settings.deleted.empty') : t('settings.modified.empty')
+
+  return (
+    <div className="settings-page">
+      <header className="settings-page-header">
+        <button type="button" className="editor-back" onClick={onBack}>
+          <IconArrowLeft size={16} />
+          {t('settings.title')}
+        </button>
+        <h2 className="settings-page-title">
+          {title} <span className="settings-page-count">{items.length}</span>
+        </h2>
+      </header>
+
+      <section className="settings-card">
+        <div className="settings-card-body">
+          {items.length === 0 && <SettingsRow label={empty} />}
+          {kind === 'deleted' &&
+            ordered.map((p) => (
+              <SettingsRow
+                key={p.id}
+                label={p.name}
+                rowRef={p.id === markedId ? markedRef : undefined}
+                className={p.id === markedId ? 'is-fresh' : undefined}
+                badge={p.id === markedId ? <span className="settings-row-badge">{t('settings.deleted.fresh')}</span> : undefined}
+              >
+                <div className="settings-row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary is-danger-text"
+                    onClick={() => setPurging(p)}
+                  >
+                    {t('settings.deleted.purge')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => run(window.key2pad.restoreProfile(p.id))}
+                  >
+                    {t('settings.deleted.restore')}
+                  </button>
+                </div>
+              </SettingsRow>
+            ))}
+          {kind === 'modified' &&
+            items.map((p) => (
+              <SettingsRow key={p.id} label={p.name}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => run(window.key2pad.resetDefaultProfile(p.id))}
+                >
+                  {t('settings.modified.reset')}
+                </button>
+              </SettingsRow>
+            ))}
+        </div>
+      </section>
+      {error && (
+        <div className="settings-error" role="alert">
+          {error}
+        </div>
+      )}
+      {purging && (
+        <ConfirmDialog
+          title={t('settings.deleted.purge.title').split('{name}').join(purging.name)}
+          detail={t('settings.deleted.purge.detail')}
+          confirmLabel={t('settings.deleted.purge')}
+          cancelLabel={t('profiles.delete.cancel')}
+          onCancel={() => setPurging(null)}
+          onConfirm={() => {
+            const id = purging.id
+            setPurging(null)
+            void run(window.key2pad.purgeProfile(id))
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -403,18 +779,27 @@ function SettingsRow({
   icon,
   label,
   desc,
+  badge,
+  className,
+  rowRef,
   children
 }: {
   icon?: ReactNode
   label: string
   desc?: string
+  badge?: ReactNode
+  className?: string
+  rowRef?: RefObject<HTMLDivElement>
   children?: ReactNode
 }): JSX.Element {
   return (
-    <div className="settings-row">
+    <div ref={rowRef} className={className ? `settings-row ${className}` : 'settings-row'}>
       {icon && <span className="settings-row-icon">{icon}</span>}
       <div className="settings-row-text">
-        <div className="settings-row-label">{label}</div>
+        <div className="settings-row-label">
+          {label}
+          {badge}
+        </div>
         {desc && <div className="settings-row-desc">{desc}</div>}
       </div>
       {children && <div className="settings-row-control">{children}</div>}

@@ -6,6 +6,20 @@ Es gratuito y de código abierto (MIT). Sin cuenta, sin activación, sin telemet
 
 [English](README.md)
 
+<p>
+  <img src="docs/screenshots/profiles.png" width="49%" alt="Pantalla de perfiles con Importar, Nuevo perfil y las acciones de editar, duplicar, exportar y eliminar en una tarjeta">
+  <img src="docs/screenshots/editor.png" width="49%" alt="Editor de perfiles esperando una tecla para el botón B, con la prueba del control a la derecha">
+</p>
+
+## Tus propios perfiles
+
+- **Creá** un perfil desde cero, o cambiá uno de fábrica en su lugar.
+- **Asigná cualquier tecla**: elegí un botón, una dirección de la cruceta o del stick, o un gatillo, y apretá la tecla que quieras. Las teclas ya usadas, la de pausa y las del sistema se marcan antes de guardar.
+- **Probá antes de jugar**: el dibujo del control sigue las teclas que apretás, sin mandar nada al juego.
+- **Compartí perfiles** como archivos `.k2p` con tu nombre de autor. Quien importe uno puede cambiar sus teclas, pero no su nombre, y no lo puede volver a exportar.
+- **También podés cambiar los de fábrica**: muestran «Modificado» y pueden volver al original. Los perfiles eliminados esperan en Ajustes hasta que los restaures o los borres para siempre.
+- **Elegí tu tecla de pausa** en Ajustes. Por defecto es F12.
+
 ## Descarga
 
 Bajá el instalador de la [última versión](https://github.com/alaancuevas/Key2Pad/releases/latest) y ejecutalo. Windows 10 u 11, 64 bits.
@@ -20,7 +34,7 @@ En el primer arranque un asistente corto instala el driver ViGEmBus si falta y t
 2. La tecla se traduce a botones, gatillos o direcciones de stick según el perfil activo.
 3. El resultado se envía a un control de Xbox 360 virtual creado con [ViGEmBus](https://github.com/nefarius/ViGEmBus).
 
-Mientras el motor está encendido, las teclas van al control y no a Windows. Con **F12** pausás y recuperás el teclado; con F12 de nuevo, reanudás.
+Mientras el motor está encendido, las teclas van al control y no a Windows. Con la tecla de pausa (**F12**, salvo que la hayas cambiado) recuperás el teclado; apretándola de nuevo, reanudás.
 
 Key2Pad trae 31 perfiles: cinco genéricos y 26 ajustados a juegos concretos. Un overlay en pantalla muestra el estado del control mientras jugás.
 
@@ -41,11 +55,9 @@ Los perfiles y los ajustes quedan en tu computadora, en `%APPDATA%\Key2Pad`.
 
 - **Solo Windows.** El hook de teclado y el driver del control virtual son componentes de Windows.
 - **El driver ya no tiene mantenimiento.** Su autor retiró ViGEmBus en 2023. Una actualización futura de Windows podría romperlo y no habría arreglo de origen.
-- **Se captura todo el teclado mientras el motor está encendido.** Las teclas que no forman parte del perfil no pasan a Windows. Pausá con F12 para escribir.
-- **La tecla de pausa es F12 y no se puede cambiar.**
+- **Se captura todo el teclado mientras el motor está encendido.** Las teclas que no forman parte del perfil no pasan a Windows. Pausá para escribir.
 - **Los sticks son digitales.** Una tecla mueve el stick a fondo en una dirección. La zona muerta, la curva y la rampa de gatillos existen en el formato de perfil, pero el motor todavía no las usa.
 - **Solo Xbox 360.** Los otros tipos de control del formato de perfil no están implementados.
-- **Todavía no se pueden editar perfiles desde la app.** El editor de perfiles está previsto para la próxima versión.
 
 ## Compilar desde el código
 
@@ -84,6 +96,7 @@ npm test
 | `vendor/ViGEmClient/` | SDK cliente de ViGEm (MIT) |
 | `tests/` | Tests unitarios |
 | `e2e/` | Test de arranque |
+| `docs/screenshots/` | Imágenes de este README |
 
 ## Contribuir y seguridad
 

@@ -1,6 +1,6 @@
 import type { Language } from '../i18n/translations'
 
-export const EULA_VERSION = '2.0.0'
+export const EULA_VERSION = '2.1.0'
 
 export interface LegalSection {
   title: string
@@ -35,6 +35,13 @@ const TERMS_OF_USE_RAW: BilingualSection[] = [
       es: 'Key2Pad puede buscar actualizaciones y avisarte cuando hay una versión nueva. Nada se descarga ni se instala sin que lo confirmes. Podés desactivar la búsqueda desde Ajustes.',
       en: 'Key2Pad may check for updates and notify you when a new version is available. Nothing is downloaded or installed without your confirmation. You can disable the check from Settings.'
     }
+  },
+  {
+    title: { es: 'Perfiles compartidos', en: 'Shared profiles' },
+    body: {
+      es: 'Los perfiles que importás son de quien los exportó; Key2Pad no revisa su contenido. Un perfil de otro autor no se puede renombrar, exportar ni duplicar desde la app, pero eso no impide copiar el archivo: el bloqueo vale solo dentro de Key2Pad.',
+      en: 'Profiles you import belong to whoever exported them; Key2Pad does not review their content. A profile by another author cannot be renamed, exported or duplicated from the app, but that does not stop anyone from copying the file: the lock only holds inside Key2Pad.'
+    }
   }
 ]
 
@@ -42,15 +49,15 @@ const PRIVACY_POLICY_RAW: BilingualSection[] = [
   {
     title: { es: 'Datos que recopilamos', en: 'Data we collect' },
     body: {
-      es: 'Ninguno. Key2Pad funciona en tu computadora, sin cuentas ni registro. No recopila ni envía pulsaciones de teclas, datos de juego ni estadísticas de uso. Tus perfiles y ajustes se guardan solo en tu equipo.',
-      en: 'None. Key2Pad runs on your computer, with no accounts and no sign-up. It does not collect or send keystrokes, gameplay data or usage statistics. Your profiles and settings are stored only on your machine.'
+      es: 'Ninguno. Key2Pad funciona en tu computadora, sin cuentas ni registro. No recopila ni envía pulsaciones de teclas, datos de juego ni estadísticas de uso. Tus perfiles y ajustes se guardan solo en tu equipo. Al exportar un perfil, el archivo lleva el nombre de autor que elijas y un identificador aleatorio de esta instalación, el mismo en todos los perfiles que exportes; los ve quien reciba el archivo.',
+      en: 'None. Key2Pad runs on your computer, with no accounts and no sign-up. It does not collect or send keystrokes, gameplay data or usage statistics. Your profiles and settings are stored only on your machine. When you export a profile, the file carries the author name you choose and a random identifier of this installation, the same in every profile you export; whoever receives the file can see them.'
     }
   },
   {
     title: { es: 'Conexiones a internet', en: 'Internet connections' },
     body: {
-      es: 'La aplicación se conecta a dos servicios: GitHub, para saber si hay una versión nueva y descargarla cuando lo pedís, y el CDN público de Steam, para mostrar las portadas de los juegos en la lista de perfiles. Esos servicios reciben tu dirección IP, como cualquier sitio que visitás. Key2Pad no les envía nada más.',
-      en: 'The app connects to two services: GitHub, to find out whether a new version exists and to download it when you ask, and the public Steam CDN, to show game covers in the profile list. Those services receive your IP address, like any site you visit. Key2Pad sends them nothing else.'
+      es: 'La aplicación se conecta a dos servicios: GitHub, para saber si hay una versión nueva y descargarla cuando lo pedís, y el CDN público de Steam, para mostrar las portadas de los juegos en la lista de perfiles. Esos servicios reciben tu dirección IP, como cualquier sitio que visitás. Key2Pad no les envía nada más. Los enlaces de Apoyar (GitHub Sponsors, Ko-fi y el repositorio) se abren en tu navegador; la app no se conecta a esos sitios. Reportar un error abre el formulario de GitHub con la versión de Key2Pad y el sistema ya escritos, y los ves antes de enviarlo.',
+      en: 'The app connects to two services: GitHub, to find out whether a new version exists and to download it when you ask, and the public Steam CDN, to show game covers in the profile list. Those services receive your IP address, like any site you visit. Key2Pad sends them nothing else. The Support links (GitHub Sponsors, Ko-fi and the repository) open in your browser; the app does not connect to those sites. Reporting a bug opens the GitHub form with the Key2Pad version and the system already filled in, and you see them before sending it.'
     }
   },
   {

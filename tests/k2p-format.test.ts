@@ -43,4 +43,12 @@ describe('k2p format', () => {
     header.writeUInt32LE(other.length, 12)
     expect(() => deserialize(Buffer.concat([header, other]))).toThrow(/CRC32 mismatch/)
   })
+
+  it('refuses a body that inflates past the size cap', () => {
+    const buf = serialize(sample)
+    const bomb = gzipSync(Buffer.alloc(8 * 1024 * 1024, 0x20))
+    const header = Buffer.from(buf.subarray(0, 16))
+    header.writeUInt32LE(bomb.length, 12)
+    expect(() => deserialize(Buffer.concat([header, bomb]))).toThrow(K2PFormatError)
+  })
 })

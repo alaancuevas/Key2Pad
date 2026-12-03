@@ -77,6 +77,8 @@ export function createOverlayWindow(): BrowserWindow {
     hasShadow: false,
     webPreferences: {
       preload: join(__dirname, '../preload/overlay.js'),
+      // Closed outside development: the profile locks only hold in the app as published.
+      devTools: is.dev,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

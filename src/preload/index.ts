@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC_CHANNELS, type IPCChannel } from '@shared/types'
+import {
+  IPC_CHANNELS,
+  type IPCChannel,
+  type K2PProfile,
+  type ProfileActionResult,
+  type ProfileFlags,
+  type ProfileMetadata,
+  type ProfileTransferResult
+} from '@shared/types'
 
 // Composite key (channel + callback): the same callback can be registered on more than one channel.
 const listenerMap = new Map<string, (event: Electron.IpcRendererEvent, ...args: unknown[]) => void>()
@@ -22,6 +30,35 @@ const api = {
   loadProfile: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_LOAD, id),
   getProfile: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_GET, id),
   getActiveProfile: () => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_GET_ACTIVE),
+  getProfileFlags: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_FLAGS) as Promise<ProfileFlags | null>,
+  saveProfile: (profile: K2PProfile) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_SAVE, profile) as Promise<ProfileActionResult>,
+  deleteProfile: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_DELETE, id) as Promise<ProfileActionResult>,
+  listDeletedProfiles: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_LIST_DELETED) as Promise<ProfileMetadata[]>,
+  restoreProfile: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_RESTORE, id) as Promise<ProfileActionResult>,
+  purgeProfile: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_PURGE, id) as Promise<ProfileActionResult>,
+  resetDefaultProfile: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_RESET_DEFAULT, id) as Promise<ProfileActionResult>,
+  setKeyCapture: (on: boolean) => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_CAPTURE, on) as Promise<boolean>,
+  importProfile: () => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_IMPORT) as Promise<ProfileTransferResult>,
+  confirmImport: (token: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_IMPORT_CONFIRM, token) as Promise<ProfileTransferResult>,
+  cancelImport: (token: string) => ipcRenderer.invoke(IPC_CHANNELS.PROFILE_IMPORT_CANCEL, token) as Promise<boolean>,
+  checkExport: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_EXPORT_CHECK, id) as Promise<ProfileTransferResult>,
+  exportProfile: (id: string, authorName: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROFILE_EXPORT, id, authorName) as Promise<ProfileTransferResult>,
+
+  getPauseKey: () => ipcRenderer.invoke(IPC_CHANNELS.PAUSE_KEY_GET) as Promise<number>,
+  setPauseKey: (vk: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PAUSE_KEY_SET, vk) as Promise<ProfileActionResult>,
+  pauseKeyUsage: (vk: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PAUSE_KEY_USAGE, vk) as Promise<string[]>,
 
   getConfig: (key: string) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET, key),
   setConfig: (key: string, value: unknown) =>

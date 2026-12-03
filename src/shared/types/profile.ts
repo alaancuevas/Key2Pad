@@ -30,20 +30,31 @@ export interface ProfileMetadata {
   tags: string[]
   createdAt: string
   updatedAt: string
+  /** Installation that created the profile; empty on factory profiles and on those saved before 2.1. */
+  authorId?: string
+  /** Same for every export of one profile, so a second import of it is caught. */
+  shareId?: string
+  /** True when it came from a file another installation exported. */
+  imported?: boolean
 }
 
-export type ProfileGenre =
-  | 'fps'
-  | 'racing'
-  | 'platformer'
-  | 'rpg'
-  | 'fighting'
-  | 'sports'
-  | 'general'
-  | 'roguelike'
+export const PROFILE_GENRES = [
+  'fps',
+  'racing',
+  'platformer',
+  'rpg',
+  'fighting',
+  'sports',
+  'general',
+  'roguelike'
+] as const
+
+export type ProfileGenre = (typeof PROFILE_GENRES)[number]
+
+export const CONTROLLER_TYPES = ['xbox360', 'xboxone', 'ds4', 'dualsense'] as const
 
 export interface ControllerConfig {
-  type: 'xbox360' | 'xboxone' | 'ds4' | 'dualsense'
+  type: (typeof CONTROLLER_TYPES)[number]
   vendorId?: number
   productId?: number
 }
@@ -59,20 +70,25 @@ export interface ButtonMapping {
   label: string
 }
 
-export type GamepadButton =
-  | 'A'
-  | 'B'
-  | 'X'
-  | 'Y'
-  | 'LB'
-  | 'RB'
-  | 'LT'
-  | 'RT'
-  | 'LS'
-  | 'RS'
-  | 'START'
-  | 'BACK'
-  | 'GUIDE'
+export const GAMEPAD_BUTTONS = [
+  'A',
+  'B',
+  'X',
+  'Y',
+  'LB',
+  'RB',
+  'LT',
+  'RT',
+  'LS',
+  'RS',
+  'START',
+  'BACK',
+  'GUIDE'
+] as const
+
+export type GamepadButton = (typeof GAMEPAD_BUTTONS)[number]
+
+export const STICK_CURVES = ['linear', 'exponential', 'scurve'] as const
 
 export interface DPadMapping {
   up: number
@@ -93,7 +109,7 @@ export interface StickConfig {
   right: number
   deadzone: number
   sensitivity: number
-  curveType: 'linear' | 'exponential' | 'scurve'
+  curveType: (typeof STICK_CURVES)[number]
 }
 
 export interface TriggersConfig {

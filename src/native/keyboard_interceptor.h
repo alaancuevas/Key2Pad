@@ -43,6 +43,7 @@ public:
 
     void SetSelectedKeyboard(const std::wstring& path);
     void SetHotkeyPassthrough(uint16_t vkCode) { hotkeyVk_.store(vkCode, std::memory_order_release); }
+    uint16_t GetHotkey() const { return hotkeyVk_.load(std::memory_order_acquire); }
 
 private:
     static LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam);
