@@ -29,6 +29,7 @@
 - Bug reports from the app prefill the Key2Pad version and the system, no longer the browser user agent.
 - Links open in the browser only for github.com and ko-fi.com.
 - A built-in profile changed in an older version that this one no longer accepts is kept on disk as it is, instead of being replaced by the original.
+- Version 1.x now offers this version as an update and installs it in place, without an activation code.
 
 ### Known limits
 
