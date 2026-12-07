@@ -31,11 +31,24 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - name: Native stick math test
+      - name: Native tests
         if: runner.os == 'macOS'
         run: |
-          c++ -std=c++17 -Wall -Wextra -I src/native tests/native/stick_math_test.cpp -o stick_math_test
-          ./stick_math_test
+          for t in stick_math ramp_math stick_ramp state_pump; do
+            c++ -std=c++17 -Wall -Wextra -ffp-contract=off -pthread -I src/native tests/native/${t}_test.cpp -o ${t}_test
+            ./${t}_test
+          done
+      - name: Native tests (MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPATH=%%i"
+          if not defined VSPATH exit /b 1
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+          for %%t in (stick_math ramp_math stick_ramp state_pump ramp_timer) do (
+            cl /nologo /std:c++17 /EHsc /W4 /fp:precise /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src\native tests\native\%%t_test.cpp /Fe:%%t_test.exe || exit /b 1
+            %%t_test.exe || exit /b 1
+          )
 
   secret-scan:
     name: Secret scan

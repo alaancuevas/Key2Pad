@@ -36,7 +36,7 @@ En el primer arranque un asistente corto instala el driver ViGEmBus si falta y t
 
 Mientras el motor está encendido, las teclas van al control y no a Windows. Con la tecla de pausa (**F12**, salvo que la hayas cambiado) recuperás el teclado; apretándola de nuevo, reanudás.
 
-Key2Pad trae 31 perfiles: cinco genéricos y 26 ajustados a juegos concretos. Un overlay en pantalla muestra el estado del control mientras jugás.
+Key2Pad trae 33 perfiles: cinco genéricos y 28 ajustados a juegos concretos. Un overlay en pantalla muestra el estado del control mientras jugás.
 
 ## Juegos online y anti-cheat
 

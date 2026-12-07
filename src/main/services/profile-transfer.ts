@@ -39,13 +39,27 @@ function stick(raw: unknown): Record<string, unknown> {
     right: s.right,
     deadzone: s.deadzone,
     sensitivity: s.sensitivity,
-    curveType: s.curveType
+    curveType: s.curveType,
+    // Optional since 2.2: left out when absent so a 2.1 profile stays as it was.
+    ...(s.rampTimeMs === undefined ? {} : { rampTimeMs: s.rampTimeMs }),
+    ...(s.releaseTimeMs === undefined ? {} : { releaseTimeMs: s.releaseTimeMs })
   }
 }
 
 function trigger(raw: unknown): Record<string, unknown> {
   const t = record(raw)
-  return { vkCode: t.vkCode, digital: t.digital, threshold: t.threshold, rampTimeMs: t.rampTimeMs }
+  const level = t.level === undefined ? undefined : record(t.level)
+  return {
+    vkCode: t.vkCode,
+    digital: t.digital,
+    threshold: t.threshold,
+    rampTimeMs: t.rampTimeMs,
+    // Optional since 2.2: left out when absent so an older profile stays as it was.
+    ...(t.releaseTimeMs === undefined ? {} : { releaseTimeMs: t.releaseTimeMs }),
+    ...(t.maxValue === undefined ? {} : { maxValue: t.maxValue }),
+    ...(t.startValue === undefined ? {} : { startValue: t.startValue }),
+    ...(level === undefined ? {} : { level: { vkCode: level.vkCode, value: level.value } })
+  }
 }
 
 /**

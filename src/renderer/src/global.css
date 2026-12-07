@@ -3879,6 +3879,29 @@ select:focus {
   color: var(--text-secondary);
 }
 .editor-group-title:first-child { margin-top: 0; }
+.editor-group-title-row { display: flex; align-items: center; gap: 8px; }
+
+/* Info button with its explanation, used beside a section title */
+.info-tip { position: relative; display: inline-flex; }
+.info-tip-btn {
+  width: 22px; height: 22px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--border-hover);
+  background: var(--bg-input); color: var(--text-secondary); cursor: pointer;
+}
+.info-tip-btn:hover, .info-tip-btn.is-open { color: var(--accent); border-color: var(--accent); }
+.info-tip-btn:focus-visible { outline: 2px solid var(--cyan-1); outline-offset: 2px; }
+.info-tip-pop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 20;
+  width: 280px; max-width: 70vw; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 4px;
+  background: var(--bg-elevated); border: 1px solid var(--border-hover); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px; font-weight: 400; line-height: 1.55; letter-spacing: normal; text-transform: none;
+  color: var(--text-primary);
+}
+.info-tip-pop.is-end { left: auto; right: 0; }
+.info-tip-title { font-weight: 600; }
 
 .editor-row { display: flex; align-items: center; gap: 4px; border-radius: 10px; }
 .editor-row-main {
@@ -3941,10 +3964,17 @@ select:focus {
 .editor-hint { margin: 8px 12px 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
 
 .editor-range { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 0 12px; }
-.editor-range-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-secondary); }
+.editor-range-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--text-secondary); }
 .editor-range-value { font-family: var(--font-mono); color: var(--text-primary); }
 .editor-range input[type='range'] { width: 100%; accent-color: var(--accent); }
 .editor-range .editor-hint { margin: 0; }
+
+.editor-smooth { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 0 12px; }
+.editor-smooth-levels { align-self: flex-start; max-width: 100%; }
+/* In a narrow column the custom value moves under the label instead of breaking mid-word. */
+.editor-smooth .editor-range-head { flex-wrap: wrap; row-gap: 2px; }
+.editor-smooth .editor-range-head > span { white-space: nowrap; }
+.editor-smooth-levels .settings-segmented-btn { padding: 6px 10px; white-space: nowrap; }
 
 .editor-details { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
 .editor-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); }
@@ -3981,6 +4011,12 @@ select:focus {
 .editor-test-toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
 .editor-test-visual svg { width: 100%; height: auto; display: block; }
 .editor-test-held { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; }
+/* Name of the control the drawing lights up; the height is kept so the panel does not jump. */
+.editor-test-pointed { min-height: 18px; font-size: 12px; font-weight: 600; color: var(--accent); text-align: center; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .editor-test .editor-hint { margin: 0; }
 
 .settings-row-actions { display: flex; flex-wrap: wrap; gap: var(--gap-actions); justify-content: flex-end; align-items: center; }

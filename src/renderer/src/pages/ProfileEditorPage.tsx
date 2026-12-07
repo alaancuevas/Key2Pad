@@ -1,39 +1,50 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   IPC_CHANNELS,
   PROFILE_GENRES,
   type GamepadButton,
   type IPCChannel,
+  type GamepadState,
   type K2PProfile,
   type KeyboardEventPayload,
   type PipelineStatus
 } from '@shared/types'
 import { keyRejection, vkFromBrowserKey, vkToLabel } from '@shared/keys'
 import { usePauseKey } from '../app/usePauseKey'
-import { previewState } from '@shared/preview-state'
+import {
+  newPreviewRamps,
+  previewEmit,
+  previewSetTargets,
+  previewState,
+  previewStep
+} from '@shared/preview-state'
+import { highlightSlot, slotPreview, type Dir, type EditorTab, type Side, type Slot } from '@shared/slot-preview'
+import { triggerSettings } from '@shared/trigger-settings'
 import { GamepadVisual } from '../overlay/GamepadVisual'
 import { IconArrowLeft, IconX, IconLock } from '../components/icons'
 import { ProfileDates } from '../components/ProfileDates'
+import { InfoTip } from '../components/InfoTip'
 import { useI18n } from '../i18n/I18nProvider'
 import type { TranslationKey } from '../i18n/translations'
 
-type Dir = 'up' | 'down' | 'left' | 'right'
-type Side = 'left' | 'right'
-type Slot =
-  | { kind: 'button'; button: GamepadButton }
-  | { kind: 'dpad'; dir: Dir }
-  | { kind: 'stick'; side: Side; dir: Dir }
-  | { kind: 'trigger'; side: Side }
 
 const DIRS: Dir[] = ['up', 'down', 'left', 'right']
 const SIDES: Side[] = ['left', 'right']
 const EDIT_BUTTONS: GamepadButton[] = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'BACK', 'START', 'LS', 'RS']
 
+// Smoothness levels: milliseconds to reach full travel or full press.
+const SMOOTH_LEVELS: Array<{ ms: number; key: TranslationKey }> = [
+  { ms: 0, key: 'editor.smooth.instant' },
+  { ms: 150, key: 'editor.smooth.soft' },
+  { ms: 300, key: 'editor.smooth.verySoft' }
+]
+
 const ALL_SLOTS: Slot[] = [
   ...EDIT_BUTTONS.map((button): Slot => ({ kind: 'button', button })),
   ...DIRS.map((dir): Slot => ({ kind: 'dpad', dir })),
   ...SIDES.flatMap((side) => DIRS.map((dir): Slot => ({ kind: 'stick', side, dir }))),
-  ...SIDES.map((side): Slot => ({ kind: 'trigger', side }))
+  ...SIDES.map((side): Slot => ({ kind: 'trigger', side })),
+  ...SIDES.map((side): Slot => ({ kind: 'triggerLevel', side }))
 ]
 
 const GENRE_KEYS: Record<string, TranslationKey> = {
@@ -60,6 +71,8 @@ function getKey(p: K2PProfile, slot: Slot): number {
       return p.sticks[slot.side][slot.dir]
     case 'trigger':
       return p.triggers[slot.side].vkCode
+    case 'triggerLevel':
+      return p.triggers[slot.side].level?.vkCode ?? 0
   }
 }
 
@@ -80,9 +93,24 @@ function setKey(p: K2PProfile, slot: Slot, vk: number): K2PProfile {
     case 'trigger':
       next.triggers[slot.side].vkCode = vk
       break
+    case 'triggerLevel': {
+      const t = next.triggers[slot.side]
+      if (!vk) {
+        delete t.level
+        break
+      }
+      // A new level starts at half, kept between the start and the cap.
+      const s = triggerSettings(t)
+      const value = t.level?.value ?? Math.min(s.maxValue, Math.max(0.5, s.startValue + 0.05))
+      t.level = { vkCode: vk, value }
+      break
+    }
   }
   return next
 }
+
+// Percent sliders store fractions; whole percents avoid 0.30000000000000004 in the file.
+const pct = (fraction: number): number => Math.round(fraction * 100)
 
 const fill = (template: string, values: Record<string, string>): string =>
   Object.entries(values).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), template)
@@ -101,7 +129,7 @@ interface ProfileEditorPageProps {
   onDirtyChange: (dirty: boolean) => void
 }
 
-type Tab = 'mappings' | 'sticks' | 'details'
+type Tab = EditorTab
 type Notice = { tone: 'warn' | 'error'; text: string }
 
 export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatus, onClose, onSaved, onDirtyChange }: ProfileEditorPageProps): JSX.Element {
@@ -116,6 +144,9 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
   const [saving, setSaving] = useState(false)
   const [testOn, setTestOn] = useState(true)
   const [held, setHeld] = useState<Set<number>>(new Set())
+  // Rows under the mouse and with the keyboard focus, which the live test lights up.
+  const [hoverSlot, setHoverSlot] = useState<Slot | null>(null)
+  const [focusSlot, setFocusSlot] = useState<Slot | null>(null)
 
   const running = pipelineStatus === 'running'
   const pauseVk = usePauseKey()
@@ -139,6 +170,8 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
           return `${t(slot.side === 'left' ? 'editor.group.leftStick' : 'editor.group.rightStick')} · ${t(`editor.dir.${slot.dir}`)}`
         case 'trigger':
           return slot.side === 'left' ? 'LT' : 'RT'
+        case 'triggerLevel':
+          return `${slot.side === 'left' ? 'LT' : 'RT'} · ${t('editor.trigger.levelKey')}`
       }
     },
     [t]
@@ -158,7 +191,9 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
         setNotice({ tone: 'error', text: t(`editor.reject.${reason}`).split('{key}').join(pauseLabel) })
         return
       }
-      const other = ALL_SLOTS.find((s) => !sameSlot(s, slot) && getKey(draft, s) === vk)
+      // One key may be the level of both triggers: a single modifier for LT and RT.
+      const bothLevels = (s: Slot): boolean => s.kind === 'triggerLevel' && slot.kind === 'triggerLevel'
+      const other = ALL_SLOTS.find((s) => !sameSlot(s, slot) && !bothLevels(s) && getKey(draft, s) === vk)
       if (other) {
         if (other.kind === 'button' && draft.mapping.buttons.length === 1 && slot.kind !== 'button') {
           setNotice({ tone: 'error', text: t('editor.reject.lastButton') })
@@ -188,11 +223,11 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
         e.preventDefault()
         e.stopPropagation()
       }
-      window.key2pad.on(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+      const unsubscribe = window.key2pad.on(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
       window.addEventListener('keydown', swallow, true)
       return () => {
         void window.key2pad.setKeyCapture(false)
-        window.key2pad.off(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+        unsubscribe()
         window.removeEventListener('keydown', swallow, true)
       }
     }
@@ -216,7 +251,8 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
 
   // Live test: browser key events only, never sent to the game.
   useEffect(() => {
-    if (!testOn || capturing) {
+    // Paused while a key is captured and while the "key already used" notice is open.
+    if (!testOn || capturing || conflict) {
       setHeld(new Set())
       return
     }
@@ -251,9 +287,24 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
       window.removeEventListener('keyup', onUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [testOn, capturing])
+  }, [testOn, capturing, conflict])
 
-  const preview = useMemo(() => previewState(draft, held), [draft, held])
+  // The live test ramps like the translator; a frame loop runs only while a ramp is moving.
+  const rampsRef = useRef(newPreviewRamps())
+  const [preview, setPreview] = useState<GamepadState>(() => previewState(draft, held))
+  useEffect(() => {
+    const ramps = rampsRef.current
+    previewSetTargets(ramps, draft, held, performance.now())
+    setPreview(previewEmit(ramps, draft, held))
+    let frame = 0
+    const tick = (now: number): void => {
+      const running = previewStep(ramps, now)
+      setPreview(previewEmit(ramps, draft, held))
+      if (running) frame = requestAnimationFrame(tick)
+    }
+    if (Object.values(ramps).some((axis) => axis.ramping)) frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [draft, held])
 
   const save = async (): Promise<void> => {
     setSaving(true)
@@ -290,6 +341,18 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
     setDraft((d) => setKey(d, slot, 0))
   }
 
+  // The control the test lights up instead of the live state (slot-preview.ts decides which).
+  const assigning = capturing ?? conflict?.slot ?? null
+  const highlight = highlightSlot({
+    capturing,
+    conflict: conflict?.slot ?? null,
+    testing: testOn && held.size > 0,
+    hover: hoverSlot,
+    focus: focusSlot,
+    running,
+    tab
+  })
+
   const renderRow = (slot: Slot, label: string): JSX.Element => {
     const vk = getKey(draft, slot)
     const isCapturing = capturing !== null && sameSlot(capturing, slot)
@@ -297,7 +360,18 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
     const isConflicting = conflict !== null && sameSlot(conflict.other, slot)
     const rowState = isCapturing || isPending ? 'is-capturing' : isConflicting ? 'is-conflicting' : ''
     return (
-      <div key={slotKey(slot)} className={`editor-row ${rowState} ${running ? 'is-disabled' : ''}`}>
+      <div
+        key={slotKey(slot)}
+        className={`editor-row ${rowState} ${running ? 'is-disabled' : ''}`}
+        onMouseEnter={() => setHoverSlot(slot)}
+        onMouseLeave={() => setHoverSlot((h) => (h && sameSlot(h, slot) ? null : h))}
+        onFocus={() => setFocusSlot(slot)}
+        onBlur={(e) => {
+          // Moving between the row's own buttons keeps it pointed.
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+          setFocusSlot((f) => (f && sameSlot(f, slot) ? null : f))
+        }}
+      >
         <button
           type="button"
           className="editor-row-main"
@@ -348,6 +422,104 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
       return n
     })
 
+  const setStickRelease = (side: Side, ms: number): void =>
+    setDraft((d) => {
+      const n = structuredClone(d)
+      n.sticks[side].releaseTimeMs = ms
+      return n
+    })
+
+  const setStickRamp = (side: Side, ms: number): void =>
+    setDraft((d) => {
+      const n = structuredClone(d)
+      n.sticks[side].rampTimeMs = ms
+      return n
+    })
+  const setTrigger = (side: Side, change: (t: K2PProfile['triggers']['left']) => void): void =>
+    setDraft((d) => {
+      const n = structuredClone(d)
+      change(n.triggers[side])
+      return n
+    })
+  // Cap, start and level stay ordered: start < level <= cap (the validator asks the same).
+  const setCap = (side: Side, p: number): void =>
+    setTrigger(side, (t) => {
+      t.maxValue = p / 100
+      if (t.level && t.level.value > t.maxValue) t.level.value = t.maxValue
+    })
+  const setStart = (side: Side, p: number): void => setTrigger(side, (t) => (t.startValue = p / 100))
+  const setLevel = (side: Side, p: number): void =>
+    setTrigger(side, (t) => {
+      if (t.level) t.level.value = p / 100
+    })
+
+  const renderPercent = (label: string, value: number, min: number, max: number, onPick: (p: number) => void, hint?: string): JSX.Element => (
+    <label className="editor-range">
+      <span className="editor-range-head">
+        <span>{label}</span>
+        <span className="editor-range-value">{value} %</span>
+      </span>
+      <input type="range" min={min} max={max} step={5} value={value} onChange={(e) => onPick(Number(e.target.value))} />
+      {hint && <span className="editor-hint">{hint}</span>}
+    </label>
+  )
+
+  const renderTrigger = (side: Side): JSX.Element => {
+    const config = draft.triggers[side]
+    const s = triggerSettings(config)
+    const cap = pct(s.maxValue)
+    const start = pct(s.startValue)
+    const level = pct(s.levelValue)
+    // The start stays below the level and the cap; the cap and the level stay above the start.
+    const startMax = Math.min(30, (config.level ? Math.min(cap, level) : cap) - 5)
+    return (
+      <div key={side} className="editor-group">
+        <h2 className="editor-group-title editor-group-title-row">
+          {t(side === 'left' ? 'editor.trigger.lt' : 'editor.trigger.rt')}
+          <InfoTip label={t('editor.trigger.infoLabel')} title={side === 'left' ? 'LT' : 'RT'} text={t('editor.trigger.info')} />
+        </h2>
+        {renderRow({ kind: 'trigger', side }, t('editor.trigger.key'))}
+        {renderSmooth(t('editor.trigger.press'), config.rampTimeMs, (ms) => setTrigger(side, (c) => (c.rampTimeMs = ms)))}
+        {renderSmooth(t('editor.trigger.release'), config.releaseTimeMs ?? 0, (ms) => setTrigger(side, (c) => (c.releaseTimeMs = ms)))}
+        {renderPercent(t('editor.trigger.cap'), cap, Math.max(50, start + 5), 100, (p) => setCap(side, p))}
+        {renderPercent(t('editor.trigger.start'), start, 0, Math.max(0, startMax), (p) => setStart(side, p))}
+        {renderRow({ kind: 'triggerLevel', side }, t('editor.trigger.levelKey'))}
+        {config.level &&
+          renderPercent(t('editor.trigger.level'), level, Math.max(20, start + 5), cap, (p) => setLevel(side, p), t('editor.trigger.levelHint'))}
+      </div>
+    )
+  }
+
+  // A value that is not one of the levels (a factory 200 ms, or a file edited by hand) marks no
+  // level and shows as custom; it stays as it is until a level is picked.
+  const renderSmooth = (label: string, ms: number, onPick: (ms: number) => void): JSX.Element => {
+    const custom = !SMOOTH_LEVELS.some((l) => l.ms === ms)
+    return (
+      <div className="editor-smooth">
+        <span className="editor-range-head">
+          <span>{label}</span>
+          {custom && (
+            <span className="editor-range-value">{t('editor.smooth.custom').split('{ms}').join(String(ms))}</span>
+          )}
+        </span>
+        <div className="settings-segmented editor-smooth-levels" role="radiogroup" aria-label={label}>
+          {SMOOTH_LEVELS.map((level) => (
+            <button
+              key={level.ms}
+              type="button"
+              role="radio"
+              aria-checked={!custom && ms === level.ms}
+              className={`settings-segmented-btn ${!custom && ms === level.ms ? 'is-active' : ''}`}
+              onClick={() => onPick(level.ms)}
+            >
+              {t(level.key)}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   const setMeta = (patch: Partial<K2PProfile['metadata']>): void =>
     setDraft((d) => ({ ...d, metadata: { ...d.metadata, ...patch } }))
 
@@ -386,14 +558,18 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
       </header>
 
       <nav className="editor-tabs" role="tablist" aria-label={t('editor.name')}>
-        {(['mappings', 'sticks', 'details'] as Tab[]).map((id) => (
+        {(['mappings', 'sticks', 'triggers', 'details'] as Tab[]).map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
             className={`editor-tab ${tab === id ? 'is-active' : ''}`}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setHoverSlot(null)
+              setFocusSlot(null)
+              setTab(id)
+            }}
           >
             {t(`editor.tab.${id}`)}
           </button>
@@ -442,19 +618,22 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
               <div className="editor-group">
                 <h2 className="editor-group-title">{t('editor.group.dpad')}</h2>
                 {DIRS.map((dir) => renderRow({ kind: 'dpad', dir }, t(`editor.dir.${dir}`)))}
-                <h2 className="editor-group-title">{t('editor.group.triggers')}</h2>
-                {SIDES.map((side) => renderRow({ kind: 'trigger', side }, side === 'left' ? 'LT' : 'RT'))}
-                <p className="editor-hint">{t('editor.sticksHint')}</p>
               </div>
             </div>
+          )}
+
+          {tab === 'triggers' && (
+            // RT first: in driving it is the throttle.
+            <div className="editor-columns">{(['right', 'left'] as Side[]).map((side) => renderTrigger(side))}</div>
           )}
 
           {tab === 'sticks' && (
             <div className="editor-columns">
               {SIDES.map((side) => (
                 <div key={side} className="editor-group">
-                  <h2 className="editor-group-title">
+                  <h2 className="editor-group-title editor-group-title-row">
                     {t(side === 'left' ? 'editor.group.leftStick' : 'editor.group.rightStick')}
+                    <InfoTip label={t('editor.smoothInfoLabel')} title={t('editor.smooth')} text={t('editor.stickSmoothInfo')} />
                   </h2>
                   {DIRS.map((dir) => renderRow({ kind: 'stick', side, dir }, t(`editor.dir.${dir}`)))}
                   <label className="editor-range">
@@ -472,6 +651,8 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
                     />
                     <span className="editor-hint">{t('editor.travelHint')}</span>
                   </label>
+                  {renderSmooth(t('editor.smooth'), draft.sticks[side].rampTimeMs ?? 0, (ms) => setStickRamp(side, ms))}
+                  {renderSmooth(t('editor.stickRelease'), draft.sticks[side].releaseTimeMs ?? 0, (ms) => setStickRelease(side, ms))}
                 </div>
               ))}
             </div>
@@ -539,7 +720,11 @@ export function ProfileEditorPage({ initial, isFactory, isForeign, pipelineStatu
             </label>
           </div>
           <div className="editor-test-visual">
-            <GamepadVisual state={preview} stickRange={13} />
+            <GamepadVisual state={highlight ? slotPreview(highlight, draft) : preview} stickRange={13} />
+          </div>
+          <div className="editor-test-pointed">{highlight ? slotName(highlight) : ''}</div>
+          <div className="sr-only" aria-live="polite">
+            {assigning ? slotName(assigning) : ''}
           </div>
           <div className="editor-test-held" aria-live="polite">
             {[...held].map((vk) => (

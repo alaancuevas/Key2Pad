@@ -1,0 +1,840 @@
+# Stick cases shared by tests/native/stick_ramp_test.cpp and tests/stick-ramp.test.ts.
+# Each case starts with "ramp <ms>" on a fresh stick (travel 1, no keys). Then, in order:
+#   travel <t>                  the profile's sensitivity
+#   release <ms>                 the release time from here on (0 at each "ramp": release at once)
+#   keys <WASD or -> <nowMs>     the held keys of this stick from nowMs on
+#   reset                        the translator's Reset (pause, profile load)
+#   step <nowMs>                 advance to nowMs, as the ramp thread does
+#   run <fromMs> <toMs> <every>  step at fromMs, fromMs + every, ... up to toMs
+#   expect <x> <y> <ramping>     emitted stick (rounded half away from zero) and 1 if still moving
+#   expect~ <x> <y> <ramping>    the same, x and y within 1 (mid-turn, where cos and sin are used)
+#   drops <n>                    times the stick fell under half travel with a key held, so far
+# Directions are 0 = right, 90 = up. The rule turns 90 degrees every 125 ms.
+
+# From rest: W reaches full over the ramp; releasing drops to 0 at once (150 ms)
+ramp 150
+keys W 0
+expect 0 0 1
+step 75
+expect 0 16384 1
+step 150
+expect 0 32767 0
+keys - 160
+expect 0 0 0
+
+# From rest: W reaches full over the ramp; releasing drops to 0 at once (300 ms)
+ramp 300
+keys W 0
+expect 0 0 1
+step 150
+expect 0 16384 1
+step 300
+expect 0 32767 0
+keys - 310
+expect 0 0 0
+
+# Adding D to a held W turns 45 degrees in 62.5 ms and keeps full travel (150 ms)
+ramp 150
+keys W -1000
+step 0
+expect 0 32767 0
+keys WD 1000
+step 1016
+expect~ 6544 32107 1
+step 1032
+expect~ 12824 30153 1
+step 1048
+expect~ 18588 26985 1
+step 1064
+expect 23170 23170 0
+
+# Adding D to a held W turns 45 degrees in 62.5 ms and keeps full travel (300 ms)
+ramp 300
+keys W -1000
+step 0
+expect 0 32767 0
+keys WD 1000
+step 1016
+expect~ 6544 32107 1
+step 1032
+expect~ 12824 30153 1
+step 1048
+expect~ 18588 26985 1
+step 1064
+expect 23170 23170 0
+
+# Releasing A of a held A+W turns from up-left to up, no jump, full travel (150 ms)
+ramp 150
+keys WA -1000
+step 0
+expect -23170 23170 0
+keys W 200
+run 200 264 4
+expect 0 32767 0
+drops 0
+
+# Releasing A of a held A+W turns from up-left to up, no jump, full travel (300 ms)
+ramp 300
+keys WA -1000
+step 0
+expect -23170 23170 0
+keys W 200
+run 200 264 4
+expect 0 32767 0
+drops 0
+
+# Releasing W and pressing D 16 ms later picks the point up and turns along the rim (150 ms)
+ramp 150
+keys W -1000
+step 0
+keys - 200
+expect 0 0 0
+keys D 216
+expect~ 0 32767 1
+run 216 276 4
+expect~ 22431 23886 1
+step 341
+expect 32767 0 0
+drops 0
+
+# Releasing W and pressing D 16 ms later picks the point up and turns along the rim (300 ms)
+ramp 300
+keys W -1000
+step 0
+keys - 200
+expect 0 0 0
+keys D 216
+expect~ 0 32767 1
+run 216 276 4
+expect~ 22431 23886 1
+step 341
+expect 32767 0 0
+drops 0
+
+# The resume window: a key 100 ms after the release picks the point up, 101 ms starts from rest
+ramp 150
+keys W -1000
+step 0
+keys - 200
+keys D 300
+expect~ 0 32767 1
+ramp 150
+keys W -1000
+step 0
+keys - 200
+keys D 301
+expect 0 0 1
+
+# A real pause: D 200 ms after releasing W starts from rest
+ramp 150
+keys W -1000
+step 0
+keys - 200
+keys D 400
+expect 0 0 1
+step 475
+expect 16384 0 1
+
+# Reversals start from rest: W to S, W+D to S+A, W to S+D (135 degrees)
+ramp 150
+keys W -1000
+step 0
+keys S 100
+expect 0 0 1
+step 175
+expect 0 -16384 1
+ramp 150
+keys WD -1000
+step 0
+keys SA 100
+expect 0 0 1
+ramp 150
+keys W -1000
+step 0
+keys SD 100
+expect 0 0 1
+
+# A car's steering: A, release, D 16 ms later starts from rest
+ramp 150
+keys A -1000
+step 0
+keys - 200
+keys D 216
+expect 0 0 1
+step 291
+expect 16384 0 1
+
+# Rolling to the opposite side within the same ms (W, then W+D, then D, then S) starts from rest
+ramp 150
+keys W -1000
+step 0
+keys WD 100
+keys D 100
+keys S 100
+expect 0 0 1
+
+# W and S together ask for no direction
+ramp 150
+keys W -1000
+step 0
+keys WS 100
+expect 0 0 0
+
+# Auto-repeat of the same keys changes nothing
+ramp 150
+keys W 0
+step 40
+expect 0 8738 1
+keys W 60
+expect 0 8738 1
+step 80
+expect 0 17476 1
+
+# Taps: W for 40 ms, released, W again 40 ms later resumes at 26.7 % and keeps rising
+ramp 150
+keys W 0
+step 40
+keys - 40
+keys W 80
+expect 0 8738 1
+step 120
+expect 0 17476 1
+
+# After a reset a key within 100 ms starts from rest
+ramp 150
+keys W -1000
+step 0
+keys - 10
+reset
+keys W 20
+expect 0 0 1
+
+# More than 90 degrees is measured from the held direction, not from the lagging angle: S+D while
+# turning from up to right is 45 degrees from the held D, so it turns on: the emitted angle (46.8)
+# is 91.8 degrees away, pulled to 90 and turning, with no drop
+ramp 150
+keys W -1000
+step 0
+keys D 100
+step 140
+keys SD 160
+expect~ 23170 23170 1
+step 300
+expect 23170 -23170 0
+drops 0
+
+# Keys faster than the turn: the angle is pulled to within 90 degrees (D, then S 92 ms later)
+ramp 150
+keys W -1000
+step 0
+keys D 1000
+run 1000 1088 4
+keys S 1092
+step 1092
+expect~ 32767 0 1
+drops 0
+
+# Travel 0.6: clamped to 0..1, the turn keeps the reach
+ramp 150
+travel 0.6
+keys W -1000
+step 0
+expect 0 19660 0
+keys WD 0
+step 32
+expect~ 7694 18092 1
+step 64
+expect 13902 13902 0
+
+# Travel 1.5: clamped to 0..1, the turn keeps the reach
+ramp 150
+travel 1.5
+keys W -1000
+step 0
+expect 0 32767 0
+keys WD 0
+step 32
+expect~ 12824 30153 1
+step 64
+expect 23170 23170 0
+
+# Travel 3.0: clamped to 0..1, the turn keeps the reach
+ramp 150
+travel 3.0
+keys W -1000
+step 0
+expect 0 32767 0
+keys WD 0
+step 32
+expect~ 12824 30153 1
+step 64
+expect 23170 23170 0
+
+# Travel 0.1: clamped to 0..1, the turn keeps the reach
+ramp 150
+travel 0.1
+keys W -1000
+step 0
+expect 0 3277 0
+keys WD 0
+step 32
+expect~ 1282 3015 1
+step 64
+expect 2317 2317 0
+
+# A ramp longer than the editor offers: the start takes 5000 ms, the turn still 62.5 ms for 45 degrees
+ramp 5000
+keys W 0
+step 2500
+expect 0 16384 1
+keys WD 2500
+step 2563
+expect 11877 11877 1
+
+# A long run mid-turn lands on the target
+ramp 150
+keys W -1000
+step 0
+keys D 0
+run 0 1000000 250
+expect 32767 0 0
+
+# Instant (0 ms) is 2.1: each key change lands at once
+ramp 0
+keys W 0
+expect 0 32767 0
+keys WD 1
+expect 23170 23170 0
+keys S 2
+expect 0 -32767 0
+keys - 3
+expect 0 0 0
+
+# A circle at about 100 ms a key, with two short gaps (10 and 20 ms): no drops (150 ms)
+ramp 150
+keys W 0
+run 0 168 4
+keys - 170
+run 172 176 4
+keys D 180
+run 180 296 4
+keys SD 300
+run 300 336 4
+keys S 340
+run 340 356 4
+keys SA 360
+run 360 456 4
+keys A 460
+run 460 556 4
+keys WA 560
+run 560 736 4
+keys W 740
+run 740 836 4
+keys - 840
+run 840 856 4
+keys D 860
+run 860 1296 4
+keys - 1300
+run 1300 1400 4
+drops 0
+expect 0 0 0
+
+# A circle at about 100 ms a key, with two short gaps (10 and 20 ms): no drops (300 ms)
+ramp 300
+keys W 0
+run 0 168 4
+keys - 170
+run 172 176 4
+keys D 180
+run 180 296 4
+keys SD 300
+run 300 336 4
+keys S 340
+run 340 356 4
+keys SA 360
+run 360 456 4
+keys A 460
+run 460 556 4
+keys WA 560
+run 560 736 4
+keys W 740
+run 740 836 4
+keys - 840
+run 840 856 4
+keys D 860
+run 860 1296 4
+keys - 1300
+run 1300 1400 4
+drops 0
+expect 0 0 0
+
+# A rolled circle at 27 ms a key, 4 laps from a held W (drops: the clip budget runs out, 150 ms)
+ramp 150
+keys W -1000
+run 0 28 4
+keys WD 30
+run 32 56 4
+keys D 57
+run 60 80 4
+keys SD 84
+run 84 108 4
+keys S 111
+run 112 136 4
+keys SA 138
+run 140 164 4
+keys A 165
+run 168 188 4
+keys WA 192
+run 192 216 4
+keys W 219
+run 220 244 4
+keys WD 246
+run 248 272 4
+keys D 273
+run 276 296 4
+keys SD 300
+run 300 324 4
+keys S 327
+run 328 352 4
+keys SA 354
+run 356 380 4
+keys A 381
+run 384 404 4
+keys WA 408
+run 408 432 4
+keys W 435
+run 436 460 4
+keys WD 462
+run 464 488 4
+keys D 489
+run 492 512 4
+keys SD 516
+run 516 540 4
+keys S 543
+run 544 568 4
+keys SA 570
+run 572 596 4
+keys A 597
+run 600 620 4
+keys WA 624
+run 624 648 4
+keys W 651
+run 652 676 4
+keys WD 678
+run 680 704 4
+keys D 705
+run 708 728 4
+keys SD 732
+run 732 756 4
+keys S 759
+run 760 784 4
+keys SA 786
+run 788 812 4
+keys A 813
+run 816 836 4
+keys WA 840
+run 840 864 4
+keys W 867
+run 868 1094 4
+drops 8
+expect 0 32767 0
+
+# A rolled circle at 27 ms a key, 4 laps from a held W (drops: the clip budget runs out, 300 ms)
+ramp 300
+keys W -1000
+run 0 28 4
+keys WD 30
+run 32 56 4
+keys D 57
+run 60 80 4
+keys SD 84
+run 84 108 4
+keys S 111
+run 112 136 4
+keys SA 138
+run 140 164 4
+keys A 165
+run 168 188 4
+keys WA 192
+run 192 216 4
+keys W 219
+run 220 244 4
+keys WD 246
+run 248 272 4
+keys D 273
+run 276 296 4
+keys SD 300
+run 300 324 4
+keys S 327
+run 328 352 4
+keys SA 354
+run 356 380 4
+keys A 381
+run 384 404 4
+keys WA 408
+run 408 432 4
+keys W 435
+run 436 460 4
+keys WD 462
+run 464 488 4
+keys D 489
+run 492 512 4
+keys SD 516
+run 516 540 4
+keys S 543
+run 544 568 4
+keys SA 570
+run 572 596 4
+keys A 597
+run 600 620 4
+keys WA 624
+run 624 648 4
+keys W 651
+run 652 676 4
+keys WD 678
+run 680 704 4
+keys D 705
+run 708 728 4
+keys SD 732
+run 732 756 4
+keys S 759
+run 760 784 4
+keys SA 786
+run 788 812 4
+keys A 813
+run 816 836 4
+keys WA 840
+run 840 864 4
+keys W 867
+run 868 1094 4
+drops 1
+expect 0 24575 1
+
+# A rolled circle at 28 ms a key, 4 laps from a held W (no drops, 150 ms)
+ramp 150
+keys W -1000
+run 0 28 4
+keys WD 30
+run 32 56 4
+keys D 58
+run 60 84 4
+keys SD 86
+run 88 112 4
+keys S 114
+run 116 140 4
+keys SA 142
+run 144 168 4
+keys A 170
+run 172 196 4
+keys WA 198
+run 200 224 4
+keys W 226
+run 228 252 4
+keys WD 254
+run 256 280 4
+keys D 282
+run 284 308 4
+keys SD 310
+run 312 336 4
+keys S 338
+run 340 364 4
+keys SA 366
+run 368 392 4
+keys A 394
+run 396 420 4
+keys WA 422
+run 424 448 4
+keys W 450
+run 452 476 4
+keys WD 478
+run 480 504 4
+keys D 506
+run 508 532 4
+keys SD 534
+run 536 560 4
+keys S 562
+run 564 588 4
+keys SA 590
+run 592 616 4
+keys A 618
+run 620 644 4
+keys WA 646
+run 648 672 4
+keys W 674
+run 676 700 4
+keys WD 702
+run 704 728 4
+keys D 730
+run 732 756 4
+keys SD 758
+run 760 784 4
+keys S 786
+run 788 812 4
+keys SA 814
+run 816 840 4
+keys A 842
+run 844 868 4
+keys WA 870
+run 872 896 4
+keys W 898
+run 900 1126 4
+drops 0
+expect 0 32767 0
+
+# A rolled circle at 28 ms a key, 4 laps from a held W (no drops, 300 ms)
+ramp 300
+keys W -1000
+run 0 28 4
+keys WD 30
+run 32 56 4
+keys D 58
+run 60 84 4
+keys SD 86
+run 88 112 4
+keys S 114
+run 116 140 4
+keys SA 142
+run 144 168 4
+keys A 170
+run 172 196 4
+keys WA 198
+run 200 224 4
+keys W 226
+run 228 252 4
+keys WD 254
+run 256 280 4
+keys D 282
+run 284 308 4
+keys SD 310
+run 312 336 4
+keys S 338
+run 340 364 4
+keys SA 366
+run 368 392 4
+keys A 394
+run 396 420 4
+keys WA 422
+run 424 448 4
+keys W 450
+run 452 476 4
+keys WD 478
+run 480 504 4
+keys D 506
+run 508 532 4
+keys SD 534
+run 536 560 4
+keys S 562
+run 564 588 4
+keys SA 590
+run 592 616 4
+keys A 618
+run 620 644 4
+keys WA 646
+run 648 672 4
+keys W 674
+run 676 700 4
+keys WD 702
+run 704 728 4
+keys D 730
+run 732 756 4
+keys SD 758
+run 760 784 4
+keys S 786
+run 788 812 4
+keys SA 814
+run 816 840 4
+keys A 842
+run 844 868 4
+keys WA 870
+run 872 896 4
+keys W 898
+run 900 1126 4
+drops 0
+expect 0 32767 0
+
+# Rolled circle at 30 ms a key: the angle is pulled along with no drops
+ramp 150
+keys W -1000
+run 0 28 4
+keys WD 30
+run 32 56 4
+keys D 60
+run 60 88 4
+keys SD 90
+run 92 116 4
+keys S 120
+run 120 148 4
+keys SA 150
+run 152 176 4
+keys A 180
+run 180 208 4
+keys WA 210
+run 212 236 4
+keys W 240
+run 240 268 4
+keys WD 270
+run 272 296 4
+keys D 300
+run 300 328 4
+keys SD 330
+run 332 356 4
+keys S 360
+run 360 388 4
+keys SA 390
+run 392 416 4
+keys A 420
+run 420 448 4
+keys WA 450
+run 452 476 4
+keys W 480
+run 480 508 4
+keys WD 510
+run 512 536 4
+keys D 540
+run 540 568 4
+keys SD 570
+run 572 596 4
+keys S 600
+run 600 628 4
+keys SA 630
+run 632 656 4
+keys A 660
+run 660 688 4
+keys WA 690
+run 692 716 4
+keys W 720
+run 720 748 4
+keys WD 750
+run 752 776 4
+keys D 780
+run 780 808 4
+keys SD 810
+run 812 836 4
+keys S 840
+run 840 868 4
+keys SA 870
+run 872 896 4
+keys A 900
+run 900 928 4
+keys WA 930
+run 932 956 4
+keys W 960
+run 960 1190 4
+drops 0
+
+# Release time (values by hand: k falls 1 per releaseMs, the angle stays where the keys left it)
+
+# Smooth release from the edge: half at 75 ms, center at 150 (150 ms)
+ramp 150
+release 150
+keys W 0
+step 150
+expect 0 32767 0
+keys - 200
+expect 0 32767 1
+step 275
+expect 0 16384 1
+step 350
+expect 0 0 0
+
+# Released halfway up (k 0.4) goes down from there at 1 per 300 ms
+ramp 150
+release 300
+keys W 0
+step 60
+expect 0 13107 1
+keys - 60
+expect 0 13107 1
+step 120
+expect 0 6553 1
+step 180
+expect 0 0 0
+
+# The same key again while going down climbs from where it is, not from center
+ramp 150
+release 150
+keys W 0
+step 150
+keys - 200
+step 260
+expect 0 19660 1
+keys W 260
+expect 0 19660 1
+step 320
+expect 0 32767 0
+
+# A reversal while going down starts from rest, as with the stick held
+ramp 150
+release 150
+keys W 0
+step 150
+keys - 200
+step 260
+keys S 260
+expect 0 0 1
+step 335
+expect 0 -16384 1
+
+# A direction 90 degrees away while going down turns from where it is and keeps k
+ramp 150
+release 150
+keys W 0
+step 150
+keys - 200
+step 260
+keys D 260
+expect~ 0 19660 1
+step 385
+expect 32767 0 0
+
+# A diagonal let go with the fingers 10 ms apart goes straight back from 52.2 degrees
+ramp 150
+release 150
+keys WD 0
+step 150
+expect 23170 23170 0
+keys W 200
+keys - 210
+expect~ 20083 25891 1
+step 285
+expect~ 10042 12946 1
+step 360
+expect 0 0 0
+
+# A travel change while going down keeps going down, at the new travel
+ramp 150
+release 150
+keys W 0
+step 150
+keys - 200
+step 240
+expect 0 24029 1
+travel 0.6
+keys - 240
+expect 0 14417 1
+step 260
+expect 0 11796 1
+step 350
+expect 0 0 0
+
+# Reset while going down leaves the stick at rest
+ramp 150
+release 150
+keys W 0
+step 150
+keys - 200
+step 240
+reset
+expect 0 0 0
+keys W 250
+expect 0 0 1
+
+# Instant press with a smooth release
+ramp 0
+release 150
+keys W 0
+expect 0 32767 0
+keys - 100
+expect 0 32767 1
+step 175
+expect 0 16384 1

@@ -110,6 +110,8 @@ export interface StickConfig {
   deadzone: number
   sensitivity: number
   curveType: (typeof STICK_CURVES)[number]
+  rampTimeMs?: number // milliseconds to reach full travel; missing (profiles before 2.2) means 0
+  releaseTimeMs?: number // milliseconds back to center from the edge; 0 or missing is at once, else 100-5000
 }
 
 export interface TriggersConfig {
@@ -121,7 +123,18 @@ export interface TriggerConfig {
   vkCode: number
   digital: boolean
   threshold: number
-  rampTimeMs: number // milliseconds; stored in the profile, the native translator does not ramp
+  rampTimeMs: number // milliseconds to reach full press; 0 is instant
+  // Optional since 2.2, for driving. Absent: released at once and pressed fully, with no start
+  // value or level key, as in 2.1. rampTimeMs applies either way, though 2.1 ignored it.
+  releaseTimeMs?: number // milliseconds to go from full press back to 0; 0 is instant
+  maxValue?: number // 0.5-1: how far the key presses the trigger
+  startValue?: number // 0-0.3: pressing starts here, past the game's dead zone
+  level?: TriggerLevel // while this key is held too, the trigger goes to this value instead
+}
+
+export interface TriggerLevel {
+  vkCode: number
+  value: number // 0.2-1, no more than maxValue
 }
 
 export interface OverlayConfig {

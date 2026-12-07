@@ -323,7 +323,7 @@ const rocketLeague: K2PProfile = {
   metadata: {
     id: 'game-rocket-league',
     name: 'Rocket League',
-    description: 'Competitive setup. Gas/Brake on W/S with analog ramps. Boost on Shift.',
+    description: 'Competitive setup. Gas/Brake on W/S. Boost on Shift.',
     author: 'Key2Pad',
     game: 'Rocket League',
     genre: 'racing',
@@ -349,8 +349,8 @@ const rocketLeague: K2PProfile = {
     right: { up: 0, down: 0, left: VK.Z, right: VK.C, deadzone: 0.1, sensitivity: 1.0, curveType: 'linear' }
   },
   triggers: {
-    left: { vkCode: VK.S, digital: false, threshold: 0.1, rampTimeMs: 150 },
-    right: { vkCode: VK.W, digital: false, threshold: 0.1, rampTimeMs: 150 }
+    left: { vkCode: VK.S, digital: false, threshold: 0.1, rampTimeMs: 0 },
+    right: { vkCode: VK.W, digital: false, threshold: 0.1, rampTimeMs: 0 }
   },
   overlay: defaultOverlay(),
   input: defaultInput()
@@ -1123,6 +1123,63 @@ const brotato: K2PProfile = {
   input: defaultInput()
 }
 
+/** Buttons checked one by one in the game; tests pin it to the tested file. */
+const forzah4: K2PProfile = {
+  header: makeHeader(),
+  metadata: {
+    id: 'game-forza-h4',
+    name: 'Forza Horizon 4',
+    description:
+      'W and S press in gradually, A/D steer smoothly and ease back to center. Ctrl+W is half throttle, Ctrl+S a 40% brake. Space is the handbrake and R rewinds. With manual gears, E/Q shift; Shift is the clutch in manual with clutch.',
+    author: 'Key2Pad',
+    game: 'Forza Horizon 4',
+    genre: 'racing',
+    tags: ['racing'],
+    createdAt: now,
+    updatedAt: now
+  },
+  controller: { type: 'xbox360' },
+  mapping: {
+    buttons: [
+      { button: 'A', vkCode: VK.SPACE, label: 'Space (Handbrake)' },
+      { button: 'B', vkCode: VK.E, label: 'E (Shift up)' },
+      { button: 'X', vkCode: VK.Q, label: 'Q (Shift down)' },
+      { button: 'Y', vkCode: VK.R, label: 'R (Rewind)' },
+      { button: 'LB', vkCode: VK.LSHIFT, label: 'Shift (Clutch)' },
+      { button: 'RB', vkCode: VK.C, label: 'C (Camera)' },
+      { button: 'START', vkCode: VK.ESCAPE, label: 'Esc (Menu)' },
+      { button: 'BACK', vkCode: VK.TAB, label: 'Tab (Map)' }
+    ],
+    dpad: { up: VK.KEY_1, down: VK.KEY_2, left: VK.KEY_3, right: VK.KEY_4 }
+  },
+  sticks: {
+    left: {
+      up: 0, down: 0, left: VK.A, right: VK.D,
+      deadzone: 0.05, sensitivity: 1.0, curveType: 'linear',
+      rampTimeMs: 300, releaseTimeMs: 150
+    },
+    right: {
+      up: VK.UP, down: VK.DOWN, left: VK.LEFT, right: VK.RIGHT,
+      deadzone: 0.1, sensitivity: 1.0, curveType: 'linear',
+      rampTimeMs: 150, releaseTimeMs: 150
+    }
+  },
+  triggers: {
+    left: {
+      vkCode: VK.S, digital: false, threshold: 0.05, rampTimeMs: 150,
+      releaseTimeMs: 150, maxValue: 0.9, startValue: 0,
+      level: { vkCode: VK.LCTRL, value: 0.4 }
+    },
+    right: {
+      vkCode: VK.W, digital: false, threshold: 0.05, rampTimeMs: 300,
+      releaseTimeMs: 150, maxValue: 1, startValue: 0,
+      level: { vkCode: VK.LCTRL, value: 0.5 }
+    }
+  },
+  overlay: defaultOverlay(),
+  input: defaultInput()
+}
+
 const forzah5: K2PProfile = {
   header: makeHeader(),
   metadata: {
@@ -1156,6 +1213,63 @@ const forzah5: K2PProfile = {
   triggers: {
     left: { vkCode: VK.S, digital: false, threshold: 0.05, rampTimeMs: 200 },
     right: { vkCode: VK.W, digital: false, threshold: 0.05, rampTimeMs: 200 }
+  },
+  overlay: defaultOverlay(),
+  input: defaultInput()
+}
+
+/** Tuned in the game itself with the Advanced Gamepad Assist mod; tests pin it to that file. */
+const assettoCorsa: K2PProfile = {
+  header: makeHeader(),
+  metadata: {
+    id: 'game-assetto-corsa',
+    name: 'Assetto Corsa',
+    description:
+      'Sim-style keyboard driving: W and S press in gradually, A/D steer smoothly and ease back to center. Ctrl+W is half throttle, Ctrl+S a 40% brake. E/Q shift gears, Space is the handbrake. Tested with the Advanced Gamepad Assist mod enabled in Content Manager.',
+    author: 'Key2Pad',
+    game: 'Assetto Corsa',
+    genre: 'racing',
+    tags: ['racing', 'sim'],
+    createdAt: now,
+    updatedAt: now
+  },
+  controller: { type: 'xbox360' },
+  mapping: {
+    buttons: [
+      { button: 'RB', vkCode: VK.E, label: 'E (Gear up)' },
+      { button: 'LB', vkCode: VK.Q, label: 'Q (Gear down)' },
+      { button: 'A', vkCode: VK.SPACE, label: 'Space (Handbrake)' },
+      { button: 'B', vkCode: VK.C, label: 'C (Look back)' },
+      { button: 'X', vkCode: VK.R, label: 'R (Reset)' },
+      { button: 'Y', vkCode: VK.V, label: 'V (Camera)' },
+      { button: 'START', vkCode: VK.ESCAPE, label: 'Esc (Menu)' },
+      { button: 'BACK', vkCode: VK.TAB, label: 'Tab' }
+    ],
+    dpad: { up: VK.KEY_1, down: VK.KEY_2, left: VK.KEY_3, right: VK.KEY_4 }
+  },
+  sticks: {
+    left: {
+      up: 0, down: 0, left: VK.A, right: VK.D,
+      deadzone: 0.05, sensitivity: 1.0, curveType: 'linear',
+      rampTimeMs: 300, releaseTimeMs: 150
+    },
+    right: {
+      up: VK.UP, down: VK.DOWN, left: VK.LEFT, right: VK.RIGHT,
+      deadzone: 0.1, sensitivity: 1.0, curveType: 'linear',
+      rampTimeMs: 150, releaseTimeMs: 150
+    }
+  },
+  triggers: {
+    left: {
+      vkCode: VK.S, digital: false, threshold: 0.05, rampTimeMs: 150,
+      releaseTimeMs: 150, maxValue: 0.9, startValue: 0,
+      level: { vkCode: VK.LCTRL, value: 0.4 }
+    },
+    right: {
+      vkCode: VK.W, digital: false, threshold: 0.05, rampTimeMs: 300,
+      releaseTimeMs: 150, maxValue: 1, startValue: 0,
+      level: { vkCode: VK.LCTRL, value: 0.5 }
+    }
   },
   overlay: defaultOverlay(),
   input: defaultInput()
@@ -1265,7 +1379,9 @@ export const DEFAULT_PROFILES: K2PProfile[] = [
   mk1,
   dbsz,
   brotato,
+  forzah4,
   forzah5,
+  assettoCorsa,
   escapeSim,
   beyondTwoSouls,
 ]

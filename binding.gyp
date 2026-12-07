@@ -29,7 +29,7 @@
       "msvs_settings": {
         "VCCLCompilerTool": {
           "WarningLevel": 4,
-          "AdditionalOptions": ["/std:c++20"]
+          "AdditionalOptions": ["/std:c++20", "/fp:precise"]
         }
       },
       "conditions": [

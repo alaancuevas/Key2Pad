@@ -101,8 +101,7 @@ function AppInner(): JSX.Element {
 
   useEffect(() => {
     const onConfirmClose = (): void => { setShowCloseConfirm(true) }
-    window.key2pad.on(IPC_CHANNELS.APP_CONFIRM_CLOSE as IPCChannel, onConfirmClose)
-    return () => { window.key2pad.off(IPC_CHANNELS.APP_CONFIRM_CLOSE as IPCChannel, onConfirmClose) }
+    return window.key2pad.on(IPC_CHANNELS.APP_CONFIRM_CLOSE as IPCChannel, onConfirmClose)
   }, [])
 
   useEffect(() => {

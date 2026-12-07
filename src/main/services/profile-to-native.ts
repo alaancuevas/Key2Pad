@@ -1,7 +1,21 @@
 
-import type { K2PProfile } from '@shared/types'
+import type { K2PProfile, StickConfig } from '@shared/types'
 import { XUSB_BUTTON, XUSB_DPAD } from '@shared/xusb'
-import type { NativeMapping } from './default-mapping'
+import { triggerSettings } from '@shared/trigger-settings'
+import type { NativeMapping, NativeStick } from './default-mapping'
+
+function nativeStick(stick: StickConfig): NativeStick {
+  return {
+    up: stick.up,
+    down: stick.down,
+    left: stick.left,
+    right: stick.right,
+    deadzone: stick.deadzone,
+    sensitivity: stick.sensitivity,
+    rampMs: stick.rampTimeMs ?? 0,
+    releaseMs: stick.releaseTimeMs ?? 0
+  }
+}
 
 export function profileToNativeMapping(profile: K2PProfile): NativeMapping {
   const buttons: Array<{ vk: number; button: number }> = []
@@ -24,22 +38,12 @@ export function profileToNativeMapping(profile: K2PProfile): NativeMapping {
     buttons,
     leftTriggerKey: profile.triggers.left.vkCode,
     rightTriggerKey: profile.triggers.right.vkCode,
-    leftStick: {
-      up: profile.sticks.left.up,
-      down: profile.sticks.left.down,
-      left: profile.sticks.left.left,
-      right: profile.sticks.left.right,
-      deadzone: profile.sticks.left.deadzone,
-      sensitivity: profile.sticks.left.sensitivity
-    },
-    rightStick: {
-      up: profile.sticks.right.up,
-      down: profile.sticks.right.down,
-      left: profile.sticks.right.left,
-      right: profile.sticks.right.right,
-      deadzone: profile.sticks.right.deadzone,
-      sensitivity: profile.sticks.right.sensitivity
-    }
+    leftTriggerRampMs: profile.triggers.left.rampTimeMs,
+    rightTriggerRampMs: profile.triggers.right.rampTimeMs,
+    leftTriggerSettings: triggerSettings(profile.triggers.left),
+    rightTriggerSettings: triggerSettings(profile.triggers.right),
+    leftStick: nativeStick(profile.sticks.left),
+    rightStick: nativeStick(profile.sticks.right)
   }
 }
 
@@ -52,6 +56,8 @@ export function profileToSuppressedKeys(profile: K2PProfile): number[] {
   codes.push(dpad.up, dpad.down, dpad.left, dpad.right)
 
   codes.push(profile.triggers.left.vkCode, profile.triggers.right.vkCode)
+  // Level keys too, for consistency: while the pipeline runs, the hook swallows every key anyway.
+  codes.push(profile.triggers.left.level?.vkCode ?? 0, profile.triggers.right.level?.vkCode ?? 0)
 
   const ls = profile.sticks.left
   codes.push(ls.up, ls.down, ls.left, ls.right)

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- Smoothness for sticks and triggers: each one can take 150 ms (Smooth) or 300 ms (Very smooth) to reach full instead of jumping there. Instant keeps the 2.1 behavior.
+- A smoothed stick turns along its edge when the direction changes, instead of dropping to the center, so going from one key to another keeps the movement going.
+- Sticks can take their own time to come back to center after every key is released ("When released", in the Sticks tab).
+- Triggers tab with driving settings for LT and RT: release speed, a cap, a start that skips the game's dead zone, and a level key that, held with the trigger's key, takes it to a set percent (half throttle, for example).
+- While a key is being assigned, and while the mouse or the focus is on a row, the live test lights up that control and names it.
+- Built-in Assetto Corsa and Forza Horizon 4 profiles. The Assetto Corsa one was tested with the Advanced Gamepad Assist mod.
+
+### Changed
+
+- Smoothness is explained behind an info button beside each section, instead of fixed hints.
+- Forza Horizon 5 triggers now take 200 ms to reach full. Its profile always had that value; 2.1 did not apply it.
+- Rocket League plays as before. Its profile listed a 150 ms trigger ramp that was never applied; it is removed, also in existing installs, and the description no longer mentions ramps.
+- The overlay shows a trigger as pressed from 15 % instead of 50 %, so a low level still shows.
+
+### Fixed
+
+- Capturing keys while paused no longer copies the last key into the controls captured before it in the same visit to the editor, and capturing a key in the editor can no longer change the pause key on its own. Both came from 2.1.
+
+### Known limits
+
+- A profile from 2.2 imported into 2.1 plays without any smoothness, because 2.1 does not apply it.
+
 ## 2.1.0
 
 ### Added

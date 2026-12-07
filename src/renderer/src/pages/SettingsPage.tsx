@@ -528,11 +528,11 @@ function PauseKeyRow({ pipelineStatus }: { pipelineStatus: PipelineStatus }): JS
         e.preventDefault()
         e.stopPropagation()
       }
-      window.key2pad.on(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+      const unsubscribe = window.key2pad.on(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
       window.addEventListener('keydown', swallow, true)
       return () => {
         void window.key2pad.setKeyCapture(false)
-        window.key2pad.off(IPC_CHANNELS.KEYBOARD_EVENT as IPCChannel, onHookKey)
+        unsubscribe()
         window.removeEventListener('keydown', swallow, true)
       }
     }

@@ -1,10 +1,12 @@
 #include <napi.h>
+#include <cmath>
 #include "keyboard_interceptor.h"
 #include "keyboard_enumerator.h"
 #include "latency_tracker.h"
+#include "ramp_timer_win.h"
+#include "state_pump.h"
 #include "translator_engine.h"
 #include "virtual_controller.h"
-#include <mutex>
 
 namespace key2pad {
 
@@ -18,8 +20,10 @@ static std::atomic<bool> g_tsfnReady{false};
 static std::atomic<bool> g_paused{false};
 // Whether the pause key is down. Only the hook thread touches it, except StartPipeline before the hook exists.
 static bool g_pauseKeyHeld = false;
-// The hook thread and the JS thread (loadMapping) both send reports to the virtual controller.
-static std::mutex g_controllerMutex;
+// Every report to the virtual controller goes through g_pump (state_pump.h has the send rule).
+// Declared after g_translator and g_controller so it is destroyed, and its thread joined, first.
+static RampTimer g_rampTimer;
+static StatePump<VirtualController, TranslatorEngine, RampTimer> g_pump(g_controller, g_translator, g_rampTimer);
 
 // Heap payload passed from the keyboard hook thread to the V8 thread through the ThreadSafeFunction.
 struct JsKeyEventPayload {
@@ -64,7 +68,40 @@ static inline void PostKeyEventToJs(const KeyEvent& ev, bool pausedState, bool i
     }
 }
 
-// loadMapping({ buttons: [{ vk, button }], leftTriggerKey, rightTriggerKey, leftStick: { up, down, left, right, deadzone, sensitivity }, rightStick: { ... } })
+// loadMapping({ buttons: [{ vk, button }], leftTriggerKey, rightTriggerKey, leftTriggerRampMs, rightTriggerRampMs,
+//   leftTriggerSettings, rightTriggerSettings,
+//   leftStick: { up, down, left, right, deadzone, sensitivity, rampMs, releaseMs }, rightStick: { ... } })
+// releaseMs reads like rampMs; the 100 ms floor for a release is the validator's, not checked here.
+// Ramp time in ms; a missing, non-finite or out-of-range value means no ramp. The main process
+// already validates 0-5000.
+static double ReadRampMs(const Napi::Object& obj, const char* name) {
+    if (!obj.Has(name) || !obj.Get(name).IsNumber()) return 0.0;
+    const double ms = obj.Get(name).As<Napi::Number>().DoubleValue();
+    return (ms > 0.0 && ms <= 5000.0) ? ms : 0.0;
+}
+
+// A finite number in [min, max], else the fallback. Read as a double, never as float32, so the
+// native ramp and the live test in the editor stay identical.
+static double ReadNumberIn(const Napi::Object& obj, const char* name, double min, double max, double fallback) {
+    if (!obj.Has(name) || !obj.Get(name).IsNumber()) return fallback;
+    const double v = obj.Get(name).As<Napi::Number>().DoubleValue();
+    return (std::isfinite(v) && v >= min && v <= max) ? v : fallback;
+}
+
+// leftTriggerSettings / rightTriggerSettings: { releaseMs, maxValue, startValue, levelKey, levelValue }.
+// Anything missing or out of range gets the settings from before 2.2 (instant release, full press).
+static TriggerSettings ReadTriggerSettings(const Napi::Object& mapping, const char* name) {
+    TriggerSettings settings{};
+    if (!mapping.Has(name) || !mapping.Get(name).IsObject()) return settings;
+    const Napi::Object t = mapping.Get(name).As<Napi::Object>();
+    settings.releaseMs = ReadRampMs(t, "releaseMs");
+    settings.maxValue = ReadNumberIn(t, "maxValue", 0.5, 1.0, 1.0);
+    settings.startValue = ReadNumberIn(t, "startValue", 0.0, 0.3, 0.0);
+    settings.levelKey = static_cast<uint16_t>(ReadNumberIn(t, "levelKey", 1.0, 254.0, 0.0));
+    settings.levelValue = ReadNumberIn(t, "levelValue", 0.2, 1.0, settings.maxValue);
+    return settings;
+}
+
 Napi::Value LoadMapping(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
 
@@ -77,12 +114,7 @@ Napi::Value LoadMapping(const Napi::CallbackInfo& info) {
 
     // A key held while the mapping changes would never release its old button: start from a
     // neutral gamepad, as entering pause does.
-    g_translator.Reset();
-    {
-        GamepadState zeroed{};
-        std::lock_guard lock(g_controllerMutex);
-        g_controller.UpdateState(zeroed);
-    }
+    g_pump.ResetAndZero();
 
     if (mapping.Has("buttons") && mapping.Get("buttons").IsArray()) {
         Napi::Array buttons = mapping.Get("buttons").As<Napi::Array>();
@@ -103,6 +135,10 @@ Napi::Value LoadMapping(const Napi::CallbackInfo& info) {
             bindings.rightTriggerKey = static_cast<uint16_t>(
                 mapping.Get("rightTriggerKey").As<Napi::Number>().Uint32Value());
         }
+        bindings.leftTriggerRampMs = ReadRampMs(mapping, "leftTriggerRampMs");
+        bindings.rightTriggerRampMs = ReadRampMs(mapping, "rightTriggerRampMs");
+        bindings.leftTriggerSettings = ReadTriggerSettings(mapping, "leftTriggerSettings");
+        bindings.rightTriggerSettings = ReadTriggerSettings(mapping, "rightTriggerSettings");
 
         g_translator.SetButtonBindings(bindings);
     }
@@ -119,6 +155,8 @@ Napi::Value LoadMapping(const Napi::CallbackInfo& info) {
                 stick.deadzone = s.Get("deadzone").As<Napi::Number>().FloatValue();
             if (s.Has("sensitivity"))
                 stick.sensitivity = s.Get("sensitivity").As<Napi::Number>().FloatValue();
+            stick.rampMs = ReadRampMs(s, "rampMs");
+            stick.releaseMs = ReadRampMs(s, "releaseMs");
         }
         return stick;
     };
@@ -163,10 +201,7 @@ Napi::Value StartPipeline(const Napi::CallbackInfo& info) {
 
             if (!wasPaused) {
                 // Entering pause: zero out the gamepad state
-                g_translator.Reset();
-                GamepadState zeroed{};
-                std::lock_guard lock(g_controllerMutex);
-                g_controller.UpdateState(zeroed);
+                g_pump.ResetAndZero();
             }
 
             PostKeyEventToJs(event, !wasPaused, true);
@@ -181,24 +216,28 @@ Napi::Value StartPipeline(const Napi::CallbackInfo& info) {
 
         g_latencyTracker.RecordStart();
         g_translator.ProcessKey(event);
-        GamepadState state = g_translator.GetState();
-        {
-            std::lock_guard lock(g_controllerMutex);
-            g_controller.UpdateState(state);
-        }
+        g_pump.Send();
         g_latencyTracker.RecordEnd();
 
         // Async dispatch to V8: never blocks the hook thread.
         PostKeyEventToJs(event, false, false);
     });
 
+    if (started) g_pump.Start();
     return Napi::Boolean::New(env, started);
 }
 
-Napi::Value StopPipeline(const Napi::CallbackInfo& info) {
+// Order matters: stop the hook (no more Send), join the ramp thread, send the neutral state, and
+// only then disconnect, so nothing reaches ViGEm after it is freed.
+static void ShutDownPipeline() {
     g_interceptor.Stop();
+    g_pump.Stop();
+    g_pump.ResetAndZero();
     g_controller.Disconnect();
-    g_translator.Reset();
+}
+
+Napi::Value StopPipeline(const Napi::CallbackInfo& info) {
+    ShutDownPipeline();
     if (g_tsfnReady.exchange(false, std::memory_order_acq_rel)) {
         g_tsfn.Release();
         g_tsfn = Napi::ThreadSafeFunction();
@@ -238,6 +277,7 @@ Napi::Value GetPipelineStatus(const Napi::CallbackInfo& info) {
     result.Set("running", g_interceptor.IsRunning());
     result.Set("controllerConnected", g_controller.IsConnected());
     result.Set("paused", g_paused.load());
+    result.Set("highResTimer", g_rampTimer.HighResolution());
     return result;
 }
 
@@ -361,6 +401,8 @@ Napi::Value EnumerateKeyboardsApi(const Napi::CallbackInfo& info) {
 }
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
+    // An exit without stopPipeline still joins the ramp thread before ViGEm goes away.
+    env.AddCleanupHook([]() { ShutDownPipeline(); });
     exports.Set("loadMapping", Napi::Function::New(env, LoadMapping));
     exports.Set("startPipeline", Napi::Function::New(env, StartPipeline));
     exports.Set("stopPipeline", Napi::Function::New(env, StopPipeline));

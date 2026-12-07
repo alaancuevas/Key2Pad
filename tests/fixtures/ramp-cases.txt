@@ -1,0 +1,227 @@
+# Ramp cases shared by tests/native/ramp_math_test.cpp and tests/ramp-math.test.ts.
+# Each case starts with "ramp <ms>" on a fresh axis (value 0, target 0), optionally followed by the
+# pedal mode settings of triggers: "scale <v>", "release <ms>", "floor <v>". Then, in order:
+#   target <value> <nowMs>        set the target at nowMs
+#   step <nowMs>                  advance the ramp to nowMs
+#   run <fromMs> <toMs> <everyMs> step at fromMs, fromMs + everyMs, ... up to toMs
+#   expect <emitted> <ramping>    emitted value (rounded half away from zero) and 1 if still ramping
+
+# Instant: no ramp, as in 2.1
+ramp 0
+target 32767 0
+expect 32767 0
+target 0 10
+expect 0 0
+
+# Halfway at 75 of 150 ms rounds 16383.5 up, then lands on the edge and stays
+ramp 150
+target 32767 0
+expect 0 1
+step 75
+expect 16384 1
+step 150
+expect 32767 0
+step 300
+expect 32767 0
+
+# Release drops to zero at once
+ramp 150
+target 32767 0
+step 50
+expect 10922 1
+target 0 60
+expect 0 0
+
+# Reversing direction drops to zero, then ramps the other way
+ramp 150
+target -32767 0
+step 75
+expect -16384 1
+target 32767 80
+expect 0 1
+step 155
+expect 16384 1
+step 230
+expect 32767 0
+
+# Pressing after 10 s idle advances 4 ms on the first step, not the whole idle time
+ramp 150
+step 10000
+expect 0 0
+target 32767 10000
+expect 0 1
+step 10004
+expect 874 1
+
+# Keyboard auto-repeat (same target) does not restart the ramp
+ramp 300
+target 32767 0
+step 100
+expect 10922 1
+target 32767 133
+expect 10922 1
+step 200
+expect 21845 1
+step 300
+expect 32767 0
+
+# Diagonal axis lands with the ramp time; a larger target ramps the rest; a smaller one snaps
+ramp 150
+target 23170 0
+step 150
+expect 23170 0
+target 32767 200
+expect 23170 1
+step 250
+expect 32767 0
+target 23170 260
+expect 23170 0
+
+# A larger target in mid-ramp keeps the value and ramps the rest
+ramp 150
+target 23170 0
+step 75
+expect 11585 1
+target 32767 75
+expect 11585 1
+step 150
+expect 27969 1
+step 225
+expect 32767 0
+
+# Trigger at the validator's longest ramp: 127.5 rounds up, emits 255 before it ends, then ends
+ramp 5000
+target 255 0
+step 2500
+expect 128 1
+step 4996
+expect 255 1
+step 5000
+expect 255 0
+
+# Trigger at 5000 ms in 4 ms steps (0.204 each) still ends on time
+ramp 5000
+target 255 0
+run 4 4996 4
+expect 255 1
+step 5000
+expect 255 0
+
+# Stick at 10 % travel
+ramp 150
+target 3276.7 0
+step 75
+expect 1638 1
+step 150
+expect 3277 0
+
+# Negative halves round away from zero
+ramp 2
+target -3 0
+step 1
+expect -2 1
+step 2
+expect -3 0
+
+# A step whose clock reading is older than the base advances nothing
+ramp 150
+target 32767 100
+step 90
+expect 0 1
+step 175
+expect 16384 1
+
+# Pedal mode (triggers, scale 255): values by hand, 255 per rampMs up and 255 per release down.
+
+# Release in 150 ms from the top: half at 75 ms, zero at 150
+ramp 150 scale 255 release 150
+target 255 0
+step 150
+expect 255 0
+target 0 200
+expect 255 1
+step 275
+expect 128 1
+step 350
+expect 0 0
+
+# Released halfway up (102 at 60 ms) goes down from there at 255 per 300 ms
+ramp 150 scale 255 release 300
+target 255 0
+step 60
+expect 102 1
+target 0 60
+expect 102 1
+step 120
+expect 51 1
+step 180
+expect 0 0
+
+# Pressing again while going down climbs from where it is, without passing through zero
+ramp 150 scale 255 release 150
+target 255 0
+step 150
+target 0 200
+step 260
+expect 153 1
+target 255 260
+expect 153 1
+step 320
+expect 255 0
+
+# Cap at 80 % (204) at pedal speed: there at 120 ms, not 150
+ramp 150 scale 255
+target 204 0
+step 60
+expect 102 1
+step 120
+expect 204 0
+target 0 200
+expect 0 0
+
+# Floor at 20 % (51): pressing starts there; releasing lets go when it gets back to it
+ramp 150 scale 255 release 150 floor 51
+target 255 0
+expect 51 1
+step 80
+expect 187 1
+step 120
+expect 255 0
+target 0 200
+expect 255 1
+step 300
+expect 85 1
+step 320
+expect 0 0
+
+# Level key (50 %, 127.5) while pressed goes down with the release, and back up with the ramp
+ramp 150 scale 255 release 150
+target 255 0
+step 150
+target 127.5 200
+step 260
+expect 153 1
+step 300
+expect 128 0
+target 255 320
+step 395
+expect 255 0
+
+# Level key without a release speed drops to it at once, as any drop did before
+ramp 150 scale 255
+target 255 0
+step 150
+target 127.5 200
+expect 128 0
+
+# A floor above the target (a file edited by hand) is capped at the target
+ramp 150 scale 255 floor 200
+target 100 0
+expect 100 0
+
+# Instant both ways in pedal mode
+ramp 0 scale 255
+target 255 0
+expect 255 0
+target 0 5
+expect 0 0

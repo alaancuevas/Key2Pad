@@ -63,7 +63,7 @@ const BTN_COLORS: Record<number, string> = {
 }
 
 const STICK_THRESHOLD = 0.5    // stick magnitude (0..1) that counts as pressed
-const TRIGGER_THRESHOLD = 0.5  // trigger value (0..1) that counts as pressed
+const TRIGGER_THRESHOLD = 0.15 // trigger value (0..1) that counts as pressed; low so a 20 % level key shows too
 const MAX_CHIPS = 20           // cap on chips; the oldest leave on the left,
                                // where the mask gradient fades them out.
 

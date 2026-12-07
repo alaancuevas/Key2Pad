@@ -25,7 +25,9 @@ export const GAME_STEAM_IDS: Record<string, string> = {
   'Mortal Kombat 1': '1971870',
   'Dragon Ball Sparking! Zero': '1790600',
   'Brotato': '1942280',
+  'Forza Horizon 4': '1293830',
   'Forza Horizon 5': '1551360',
+  'Assetto Corsa': '244210',
   'Escape Simulator': '1435790',
   'Beyond: Two Souls': '960990'
 }

@@ -19,10 +19,10 @@ export function UpdateProvider({ children }: { children: ReactNode }): JSX.Eleme
     window.key2pad.getUpdateState().then((s) => { if (!cancelled) setState(s) }).catch(() => {})
 
     const onStatus = (...args: unknown[]): void => setState(args[0] as UpdateState)
-    window.key2pad.on(IPC_CHANNELS.UPDATE_STATUS as IPCChannel, onStatus)
+    const unsubscribe = window.key2pad.on(IPC_CHANNELS.UPDATE_STATUS as IPCChannel, onStatus)
     return () => {
       cancelled = true
-      window.key2pad.off(IPC_CHANNELS.UPDATE_STATUS as IPCChannel, onStatus)
+      unsubscribe()
     }
   }, [])
 

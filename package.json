@@ -1,6 +1,6 @@
 {
   "name": "key2pad",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Key2Pad: Keyboard to Gamepad",
   "main": "./out/main/index.js",
   "author": "alaancuevas",

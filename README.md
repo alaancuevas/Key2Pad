@@ -36,7 +36,7 @@ On first launch a short wizard installs the ViGEmBus driver if it is missing and
 
 While the engine is running, key presses go to the controller instead of to Windows. Press the pause key (**F12** unless you changed it) to get your keyboard back; press it again to resume.
 
-Key2Pad ships with 31 profiles: five generic layouts and 26 tuned for specific games. An on-screen overlay shows the controller state while you play.
+Key2Pad ships with 33 profiles: five generic layouts and 28 tuned for specific games. An on-screen overlay shows the controller state while you play.
 
 ## Online games and anti-cheat
 

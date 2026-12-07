@@ -5,6 +5,8 @@
  * Xbox button flags match XUSB_BUTTON from ViGEm/Common.h
  */
 
+import type { TriggerSettings } from '@shared/trigger-settings'
+
 const VK = {
   W: 0x57,
   A: 0x41,
@@ -54,22 +56,25 @@ export interface NativeMapping {
   buttons: Array<{ vk: number; button: number }>
   leftTriggerKey: number
   rightTriggerKey: number
-  leftStick: {
-    up: number
-    down: number
-    left: number
-    right: number
-    deadzone: number
-    sensitivity: number
-  }
-  rightStick: {
-    up: number
-    down: number
-    left: number
-    right: number
-    deadzone: number
-    sensitivity: number
-  }
+  leftTriggerRampMs: number
+  rightTriggerRampMs: number
+  // Since 2.2. Absent: the addon releases at once and presses fully, as 2.1 did; the ramp applies.
+  leftTriggerSettings?: TriggerSettings
+  rightTriggerSettings?: TriggerSettings
+  leftStick: NativeStick
+  rightStick: NativeStick
+}
+
+export interface NativeStick {
+  up: number
+  down: number
+  left: number
+  right: number
+  deadzone: number
+  sensitivity: number
+  rampMs: number
+  // Since 2.2; the addon releases at once when absent.
+  releaseMs?: number
 }
 
 export function getDefaultMapping(): NativeMapping {
@@ -91,6 +96,8 @@ export function getDefaultMapping(): NativeMapping {
 
     leftTriggerKey: VK.C,
     rightTriggerKey: VK.V,
+    leftTriggerRampMs: 0,
+    rightTriggerRampMs: 0,
 
     leftStick: {
       up: VK.W,
@@ -98,7 +105,8 @@ export function getDefaultMapping(): NativeMapping {
       left: VK.A,
       right: VK.D,
       deadzone: 0.1,
-      sensitivity: 1.0
+      sensitivity: 1.0,
+      rampMs: 0
     },
 
     rightStick: {
@@ -107,7 +115,8 @@ export function getDefaultMapping(): NativeMapping {
       left: VK.J,
       right: VK.L,
       deadzone: 0.1,
-      sensitivity: 1.0
+      sensitivity: 1.0,
+      rampMs: 0
     }
   }
 }

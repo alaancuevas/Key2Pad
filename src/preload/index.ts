@@ -9,17 +9,6 @@ import {
   type ProfileTransferResult
 } from '@shared/types'
 
-// Composite key (channel + callback): the same callback can be registered on more than one channel.
-const listenerMap = new Map<string, (event: Electron.IpcRendererEvent, ...args: unknown[]) => void>()
-const listenerKey = (channel: IPCChannel, callback: (...args: unknown[]) => void): string =>
-  `${channel}::${(callback as unknown as { __id?: string }).__id ?? assignId(callback)}`
-let _id = 0
-function assignId(fn: (...args: unknown[]) => void): string {
-  const id = String(++_id)
-  Object.defineProperty(fn, '__id', { value: id, writable: false, enumerable: false })
-  return id
-}
-
 const api = {
   startPipeline: (profileId?: string): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC_CHANNELS.PIPELINE_START, profileId),
@@ -94,27 +83,17 @@ const api = {
   installUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
   getLatestRelease: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_LATEST_RELEASE),
 
-  on: (channel: IPCChannel, callback: (...args: unknown[]) => void) => {
+  // Returns its own unsubscribe. contextBridge hands the preload a new proxy of the callback on
+  // every call, so a later call cannot find this registration by the callback it receives.
+  on: (channel: IPCChannel, callback: (...args: unknown[]) => void): (() => void) => {
     if (!Object.values(IPC_CHANNELS).includes(channel)) {
       throw new Error(`Unauthorized IPC channel: ${channel}`)
     }
-    const key = listenerKey(channel, callback)
-    // Remove an existing registration first so listeners do not pile up.
-    const prev = listenerMap.get(key)
-    if (prev) ipcRenderer.removeListener(channel, prev)
     const wrapper = (_event: Electron.IpcRendererEvent, ...args: unknown[]): void => callback(...args)
-    listenerMap.set(key, wrapper)
     ipcRenderer.on(channel, wrapper)
-  },
-  off: (channel: IPCChannel, callback: (...args: unknown[]) => void) => {
-    if (!Object.values(IPC_CHANNELS).includes(channel)) {
-      throw new Error(`Unauthorized IPC channel: ${channel}`)
-    }
-    const key = listenerKey(channel, callback)
-    const wrapper = listenerMap.get(key)
-    if (wrapper) {
+    // Block body: removeListener returns ipcRenderer, which must not cross the bridge.
+    return () => {
       ipcRenderer.removeListener(channel, wrapper)
-      listenerMap.delete(key)
     }
   }
 }

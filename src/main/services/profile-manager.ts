@@ -167,12 +167,37 @@ export class ProfileManager {
     return this.write(profile, false)
   }
 
-  private async write(profile: K2PProfile, touch = true): Promise<SaveResult> {
+  /**
+   * Rewrites every live and trashed profile that fix returns a new version of, keeping dates.
+   * Files that do not load are left as they are. Used by one-time migrations.
+   */
+  async rewriteAll(fix: (profile: K2PProfile) => K2PProfile | null): Promise<{ rewritten: number; failed: number }> {
+    await this.ready()
+    let rewritten = 0
+    let failed = 0
+    const rewrite = async (profile: K2PProfile, dir: string): Promise<void> => {
+      const next = fix(structuredClone(profile))
+      if (!next) return
+      try {
+        const res = await this.write(next, false, dir)
+        if (res.valid) rewritten++
+        else failed++
+      } catch (err) {
+        console.error(`[PROFILES] Rewriting ${profile.metadata.id} failed:`, err)
+        failed++
+      }
+    }
+    for (const profile of Array.from(this.profiles.values())) await rewrite(profile, this.profilesDir)
+    for (const profile of await this.readFolder(this.trashDir)) await rewrite(profile, this.trashDir)
+    return { rewritten, failed }
+  }
+
+  private async write(profile: K2PProfile, touch = true, dir = this.profilesDir): Promise<SaveResult> {
     const validation = this.validate(profile)
     if (!validation.valid) return validation
 
     const id = profile.metadata.id
-    const filepath = profileFilePath(this.profilesDir, id)
+    const filepath = profileFilePath(dir, id)
     if (!filepath) return { valid: false, errors: ['Invalid profile ID format'] }
 
     const now = new Date().toISOString()
@@ -191,7 +216,7 @@ export class ProfileManager {
       return { valid: false, errors: ['Profile is too large'] }
     }
     await fsPromises.writeFile(filepath, buf)
-    this.profiles.set(id, profile)
+    if (dir === this.profilesDir) this.profiles.set(id, profile)
     return { valid: true, errors: [], id }
   }
 
@@ -325,6 +350,17 @@ export class ProfileManager {
         if (!isNumberIn(stick.deadzone, 0, 0.5)) errors.push(`${side} stick deadzone must be 0.0-0.5`)
         if (!isNumberIn(stick.sensitivity, 0.1, 3.0)) errors.push(`${side} stick sensitivity must be 0.1-3.0`)
         if (!(STICK_CURVES as readonly string[]).includes(stick.curveType)) errors.push(`Unknown ${side} stick curve`)
+        // Optional: profiles saved before 2.2 have no stick ramp, and missing means none.
+        if (stick.rampTimeMs !== undefined && !isNumberIn(stick.rampTimeMs, 0, 5000)) {
+          errors.push(`${side} stick ramp must be 0-5000 ms`)
+        }
+        // Optional since 2.2: 0 releases at once. From 100 ms up, a stick let go from full travel
+        // takes at least RESUME_MS (stick-ramp.ts) to reach center: the time in which a release
+        // of 0 still picks it up again.
+        const release = stick.releaseTimeMs
+        if (release !== undefined && release !== 0 && !isNumberIn(release, 100, 5000)) {
+          errors.push(`${side} stick release must be 0 or 100-5000 ms`)
+        }
       }
     }
 
@@ -341,6 +377,37 @@ export class ProfileManager {
         if (typeof trigger.digital !== 'boolean') errors.push(`${side} trigger digital flag must be a boolean`)
         if (!isNumberIn(trigger.threshold, 0, 1)) errors.push(`${side} trigger threshold must be 0.0-1.0`)
         if (!isNumberIn(trigger.rampTimeMs, 0, 5000)) errors.push(`${side} trigger ramp must be 0-5000 ms`)
+        // Optional driving settings since 2.2.
+        if (trigger.releaseTimeMs !== undefined && !isNumberIn(trigger.releaseTimeMs, 0, 5000)) {
+          errors.push(`${side} trigger release must be 0-5000 ms`)
+        }
+        if (trigger.maxValue !== undefined && !isNumberIn(trigger.maxValue, 0.5, 1)) {
+          errors.push(`${side} trigger cap must be 0.5-1.0`)
+        }
+        if (trigger.startValue !== undefined && !isNumberIn(trigger.startValue, 0, 0.3)) {
+          errors.push(`${side} trigger start must be 0.0-0.3`)
+        }
+        const top = trigger.maxValue ?? 1
+        const start = trigger.startValue ?? 0
+        if (start >= top) errors.push(`${side} trigger start must be below its cap`)
+        if (trigger.level !== undefined) {
+          const level = trigger.level
+          if (!level || typeof level !== 'object' || !isNumberIn(level.value, 0.2, 1)) {
+            errors.push(`${side} trigger level must be 0.2-1.0`)
+          } else {
+            if (level.value > top) errors.push(`${side} trigger level must not exceed its cap`)
+            if (start >= level.value) errors.push(`${side} trigger start must be below its level`)
+            // One key may be the level of both triggers (a single modifier for LT and RT).
+            const sharedLevel = side === 'right' && level.vkCode === profile.triggers.left?.level?.vkCode
+            if (sharedLevel) {
+              if (typeof level.vkCode !== 'number' || !Number.isInteger(level.vkCode) || level.vkCode < 0x01 || level.vkCode > 0xfe) {
+                errors.push(`Invalid key code for ${side} trigger level`)
+              }
+            } else {
+              checkKey(level.vkCode, `${side} trigger level`, false)
+            }
+          }
+        }
       }
     }
 

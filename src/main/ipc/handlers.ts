@@ -13,6 +13,7 @@ import {
   type ProfileTransferResult
 } from '@shared/types'
 import { ProfileManager } from '../services/profile-manager'
+import { runRampMigration } from '../services/ramp-migration'
 import { MAX_PROFILE_FILE_BYTES } from '../services/k2p-format'
 import { exportBuffer, exportFileName, isInsideDir, readBounded, readImport } from '../services/profile-transfer'
 import {
@@ -70,7 +71,7 @@ const native = require('../../build/Release/key2pad_native.node') as {
   loadMapping(mapping: unknown): boolean
   startPipeline(): boolean
   stopPipeline(): void
-  getPipelineStatus(): { running: boolean; controllerConnected: boolean; paused: boolean }
+  getPipelineStatus(): { running: boolean; controllerConnected: boolean; paused: boolean; highResTimer: boolean }
   setHotkey(vk: number): number
   getGamepadState(): {
     buttons: number
@@ -120,6 +121,12 @@ async function ensureDefaults(): Promise<void> {
     await installMissingDefaults(profileManager, stringList('purgedDefaultIds'))
   } catch (err) {
     console.error('[PROFILES] Installing default profiles failed:', err)
+  }
+  try {
+    const res = await runRampMigration(profileManager, configManager, new Set(stringList('modifiedDefaultIds')))
+    if (res.failed > 0) console.error(`[PROFILES] Ramp migration: ${res.failed} profile(s) not rewritten; retrying next start`)
+  } catch (err) {
+    console.error('[PROFILES] Ramp migration failed:', err)
   }
 }
 
@@ -322,6 +329,9 @@ export async function registerIPCHandlers(): Promise<void> {
 
       // Set activeProfileId only after the pipeline has started.
       activeProfileId = id
+      if (!native.getPipelineStatus().highResTimer) {
+        console.warn('[PIPELINE] High-resolution timer unavailable; ramps step at the system tick')
+      }
 
       // Forward native key events to the editor's capture target only.
       native.setEventCallback((ev) => {

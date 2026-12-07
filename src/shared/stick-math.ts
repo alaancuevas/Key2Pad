@@ -13,8 +13,9 @@ function roundSymmetric(v: number): number {
 /**
  * travel is the stick's reach (the profile's sensitivity), clamped to 0..1.
  * With two axes held, each one is scaled by 1/sqrt(2) so the stick stays on the circle.
+ * Unrounded, for the ramp to aim at; stickTarget rounds it.
  */
-export function stickTarget(
+export function stickTargetExact(
   up: boolean,
   down: boolean,
   left: boolean,
@@ -25,8 +26,16 @@ export function stickTarget(
   const y = (up ? 1 : 0) - (down ? 1 : 0)
   const reach = Math.min(Math.max(travel, 0), 1)
   const scale = x !== 0 && y !== 0 ? Math.SQRT1_2 : 1
-  return {
-    x: roundSymmetric(x * scale * reach * AXIS_MAX) || 0,
-    y: roundSymmetric(y * scale * reach * AXIS_MAX) || 0
-  }
+  return { x: x * scale * reach * AXIS_MAX, y: y * scale * reach * AXIS_MAX }
+}
+
+export function stickTarget(
+  up: boolean,
+  down: boolean,
+  left: boolean,
+  right: boolean,
+  travel: number
+): { x: number; y: number } {
+  const v = stickTargetExact(up, down, left, right, travel)
+  return { x: roundSymmetric(v.x) || 0, y: roundSymmetric(v.y) || 0 }
 }
