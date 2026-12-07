@@ -10,6 +10,9 @@ It is free and open source (MIT). No account, no activation, no telemetry.
   <img src="docs/screenshots/profiles.png" width="49%" alt="Profiles screen with Import, New profile and the edit, duplicate, export and delete actions on a profile card">
   <img src="docs/screenshots/editor.png" width="49%" alt="Profile editor waiting for a key on the B button, with the controller test on the right">
 </p>
+<p align="center">
+  <img src="docs/screenshots/triggers.gif" width="80%" alt="Animation of the Triggers tab in the Assetto Corsa profile: W presses the right trigger in and lets it out very smoothly, then LCtrl becomes the level key and LCtrl + W holds the trigger at 50 %">
+</p>
 
 ## Your own profiles
 
@@ -19,6 +22,13 @@ It is free and open source (MIT). No account, no activation, no telemetry.
 - **Share profiles** as `.k2p` files with your author name. Whoever imports one can change its keys, but not its name, and cannot export it again.
 - **Change the built-in profiles too**: they show "Modified" and can go back to the original. Deleted profiles wait in Settings until you restore them or delete them for good.
 - **Choose your pause key** in Settings. F12 is the default.
+
+## Smooth sticks and triggers
+
+- **Ease in instead of jumping**: each stick and trigger can take 150 ms (Smooth) or 300 ms (Very smooth) to reach full. Instant keeps the old behavior.
+- **Sticks keep moving**: a smoothed stick turns along its edge when you switch to a neighboring direction, instead of dropping to the center. Any stick can also take its own time to come back to center (When released).
+- **Driving settings for LT and RT**: release speed, a cap, a start that skips the game's dead zone, and a level key that takes the trigger to a set percent while you hold it (half throttle, for example).
+- **Built-in Assetto Corsa and Forza Horizon 4 profiles**, tuned for keyboard driving. The Assetto Corsa one was tested with the Advanced Gamepad Assist mod.
 
 ## Download
 
@@ -56,7 +66,7 @@ Profiles and settings stay on your computer, under `%APPDATA%\Key2Pad`.
 - **Windows only.** The keyboard hook and the virtual controller driver are Windows components.
 - **The driver is no longer maintained.** ViGEmBus was retired by its author in 2023. A future Windows update could break it and there would be no upstream fix.
 - **The whole keyboard is captured while the engine runs.** Keys that are not part of the profile are not passed through. Pause to type.
-- **Sticks are digital.** A key moves the stick fully in one direction. Dead zone, curve and trigger ramp fields exist in the profile format but the engine does not use them yet.
+- **Sticks move by keys, not by pressure.** A key pushes the stick in one direction up to its reach, at once or over the smoothing time. Dead zone and curve fields exist in the profile format but the engine does not use them yet.
 - **Xbox 360 only.** Other controller types in the profile format are not implemented.
 
 ## Build from source

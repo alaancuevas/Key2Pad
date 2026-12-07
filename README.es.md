@@ -10,6 +10,9 @@ Es gratuito y de código abierto (MIT). Sin cuenta, sin activación, sin telemet
   <img src="docs/screenshots/profiles.png" width="49%" alt="Pantalla de perfiles con Importar, Nuevo perfil y las acciones de editar, duplicar, exportar y eliminar en una tarjeta">
   <img src="docs/screenshots/editor.png" width="49%" alt="Editor de perfiles esperando una tecla para el botón B, con la prueba del control a la derecha">
 </p>
+<p align="center">
+  <img src="docs/screenshots/triggers.gif" width="80%" alt="Animación de la pestaña Gatillos del perfil de Assetto Corsa: W aprieta y suelta el gatillo derecho muy suave, después LCtrl pasa a ser la tecla de nivel y LCtrl + W deja el gatillo al 50 %">
+</p>
 
 ## Tus propios perfiles
 
@@ -19,6 +22,13 @@ Es gratuito y de código abierto (MIT). Sin cuenta, sin activación, sin telemet
 - **Compartí perfiles** como archivos `.k2p` con tu nombre de autor. Quien importe uno puede cambiar sus teclas, pero no su nombre, y no lo puede volver a exportar.
 - **También podés cambiar los de fábrica**: muestran «Modificado» y pueden volver al original. Los perfiles eliminados esperan en Ajustes hasta que los restaures o los borres para siempre.
 - **Elegí tu tecla de pausa** en Ajustes. Por defecto es F12.
+
+## Sticks y gatillos suaves
+
+- **Entran de a poco en vez de saltar**: cada stick y cada gatillo puede tardar 150 ms (Suave) o 300 ms (Muy suave) en llegar a fondo. Instantáneo mantiene el comportamiento de antes.
+- **Los sticks no se frenan**: un stick suave gira por el borde al pasar a una dirección vecina, en vez de caer al centro. Además, cualquier stick puede tomarse su propio tiempo para volver al centro (Al soltar).
+- **Ajustes de manejo para LT y RT**: velocidad al soltar, un tope, un arranque que saltea la zona muerta del juego y una tecla de nivel que lleva el gatillo a un porcentaje fijo mientras la mantenés (medio acelerador, por ejemplo).
+- **Perfiles de fábrica para Assetto Corsa y Forza Horizon 4**, pensados para manejar con teclado. El de Assetto Corsa se probó con el mod Advanced Gamepad Assist.
 
 ## Descarga
 
@@ -56,7 +66,7 @@ Los perfiles y los ajustes quedan en tu computadora, en `%APPDATA%\Key2Pad`.
 - **Solo Windows.** El hook de teclado y el driver del control virtual son componentes de Windows.
 - **El driver ya no tiene mantenimiento.** Su autor retiró ViGEmBus en 2023. Una actualización futura de Windows podría romperlo y no habría arreglo de origen.
 - **Se captura todo el teclado mientras el motor está encendido.** Las teclas que no forman parte del perfil no pasan a Windows. Pausá para escribir.
-- **Los sticks son digitales.** Una tecla mueve el stick a fondo en una dirección. La zona muerta, la curva y la rampa de gatillos existen en el formato de perfil, pero el motor todavía no las usa.
+- **Los sticks se mueven por tecla, no por presión.** Una tecla lleva el stick en una dirección hasta su recorrido, de golpe o en el tiempo de la suavidad. La zona muerta y la curva existen en el formato de perfil, pero el motor todavía no las usa.
 - **Solo Xbox 360.** Los otros tipos de control del formato de perfil no están implementados.
 
 ## Compilar desde el código
